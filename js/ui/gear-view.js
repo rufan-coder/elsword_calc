@@ -364,6 +364,15 @@ function cdrTarget(win) {
 /** 초월 쿨감이 목표보다 낮으면 빨간 글씨 "목표보다 2% 낮음" */
 const shortSpan = (cdr, target) => target != null && cdr < target - 1e-9 ? `<span class="over" title="초월 쿨감 목표 ${trimPct(target)}">목표보다 ${trimPct(target - cdr)} 낮음</span>` : "";
 
+/** "바꿔 보기"에서 지금과 다르게 고른 칸을 파란색으로 (최적 조합 찾기 뒤에 어느 칸이 바뀌었는지 바로 보이게).
+ *  그대로·안 보이는 칸은 표시하지 않는다. 수치 칸(강화·단계·레벨)도 지금 칸과 값이 다르면 표시한다 */
+function markChanged() {
+  for (const e of document.querySelectorAll('#gear-tables select[id^="gear-next-"]')) {
+    const now = $(e.id.replace("gear-next-", "gear-now-"));
+    e.classList.toggle("changed", !!now && e.value !== SAME && e.value !== now.value && !e.hidden && !e.closest("[hidden]"));
+  }
+}
+
 /** 크리·극대 소켓 기준: 켜져 있으면 크리·극대 마법석 대신 끼울 마법석 ("소켓 교체 기준"에서 고른 것) */
 function socketRule() {
   if ($("gear-socket-stone").value === SWAP_NONE) return null;   // 교체 X: 소켓은 그대로 두고 크리·극대 변화를 그대로 센다
@@ -383,6 +392,7 @@ export function renderGear({ win, job, resist, setup, town }) {
   sel("now", "town", "town").value = town;
   syncGrades();
   syncEquip();
+  markChanged();
   const hasCdr = typeof win.cdr_cho === "number";
   $("gear-cdr-target").placeholder = hasCdr ? String(+(win.cdr_cho * 100).toFixed(2)) : "";
   $("gear-cdr-hint").textContent = hasCdr ? `비워 두면 스탯창 값(${trimPct(win.cdr_cho)})을 써요` : "스펙 계산에 초월한 스킬 재사용 시간 감소를 넣어야 지킬 수 있어요";
@@ -755,7 +765,7 @@ export function initGear(onChange) {
         : better
         ? `가장 좋은 조합을 "바꿔 보기"에 채웠어요${towns.length > 1 ? ` (마을 버프: ${best.town})` : ""}. 지금보다 DPS ${signed(best.gain)}${best.gain < -1e-9 ? " (상한 초과를 줄이느라 조금 낮아졌어요)" : ""}.${overText} 세트 조합 ${plans.toLocaleString("ko-KR")}가지를 따져 봤어요 (${sec}초).`
         : "지금 세팅이 이미 가장 좋아요.";
-      const keptText = best.kept ? ` 바꿔도 DPS가 똑같은 ${best.kept}칸은 지금 것 그대로 뒀어요.` : "";
+      const keptText = (best.kept ? ` 바꿔도 DPS가 똑같은 ${best.kept}칸은 지금 것 그대로 뒀어요.` : "") + (kept || better ? " 바뀐 칸은 파란색으로 보여요." : "");
       let html = `<span>${esc(head + keptText + cdrText(best) + (worn < 12 ? " 지금 세팅 칸이 많이 비어 있어서 변화가 실제보다 크게 나올 수 있어요. 지금 낀 것을 먼저 채워 주세요." : ""))}</span>`;
       if (byTown.length > 1) {
         html += `<div class="town-pick"><span>마을 버프별 최고 조합 (누르면 그 조합으로 바꿔요)</span>` +

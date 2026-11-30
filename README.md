@@ -233,13 +233,15 @@ npm start
 
 문의는 "문의" 시트에 한 줄씩 쌓이고, 디스코드 알림의 제목을 누르면 시트가 열립니다. **답장** 칸에 적으면 답장 시각이 저절로 적히고, 문의한 사람의 "내 문의"에 보입니다. 스크립트를 고친 뒤에는 [배포 관리]에서 새 버전으로 다시 배포해야 반영됩니다 (주소는 그대로). 도배가 심하면 배포를 보관처리하면 바로 멈춥니다.
 
-**디스코드에서 답장하기** (선택): 알림 메시지에 디스코드의 "답장"으로 글을 쓰면 5분마다 그 글을 시트의 답장 칸에 옮기고 ✅ 반응을 답니다 (여러 번 답장하면 이어 붙입니다). 설정은 이렇습니다.
+**디스코드에서 답장하기** (선택): 알림 메시지에 디스코드의 "답장"으로 글을 쓰면 1분쯤 뒤에 시트의 답장 칸에 들어가고 ✅ 반응이 달립니다 (여러 번 답장하면 이어 붙입니다. 번호가 시트에 없거나 글 없이 사진만 있으면 ❌). 디스코드는 Apps Script에서 오는 봇 요청을 막아서(403, code 40333), 답장을 읽는 일은 무료 Cloudflare Worker(`tools/contact-relay-worker.js`)가 합니다.
 
-1. [디스코드 개발자 페이지](https://discord.com/developers/applications)에서 New Application → 왼쪽 Bot에서 Reset Token으로 토큰을 복사하고, MESSAGE CONTENT INTENT를 켜고, Public Bot을 끈 뒤 저장합니다.
-2. 왼쪽 OAuth2 → URL Generator에서 scopes는 bot, 권한은 View Channels · Read Message History · Add Reactions를 골라 만들어진 주소로 서버에 초대합니다. 알림 채널이 비공개면 채널 권한에 봇을 추가합니다.
+1. [디스코드 개발자 페이지](https://discord.com/developers/applications)에서 New Application → 왼쪽 Bot에서 Reset Token으로 토큰을 복사하고, MESSAGE CONTENT INTENT를 켜고, Public Bot을 끈 뒤 저장합니다 (끌 때 오류가 나면 설치 탭에서 설치 링크를 "없음"으로).
+2. 왼쪽 OAuth2 → URL Generator에서 scopes는 bot, 권한은 View Channels · Read Message History · Add Reactions를 골라 만들어진 주소로 서버에 초대합니다. 알림 채널이 비공개면 채널 설정 → 권한에 봇을 추가합니다.
 3. 디스코드 설정 → 고급 → 개발자 모드를 켜고, 알림 채널을 우클릭해 채널 ID를 복사합니다.
-4. Apps Script 스크립트 속성에 `DISCORD_BOT_TOKEN`(봇 토큰)과 `DISCORD_CHANNEL_ID`(채널 ID)를 넣습니다. 봇 토큰도 여기에만 둡니다.
-5. 편집기 위 함수 목록에서 `setupDiscordReplies`를 골라 실행하고 권한을 허용합니다. 알림 문구를 바꾼 스크립트라 배포 관리에서 새 버전으로 다시 배포합니다.
+4. Apps Script 편집기 위 함수 목록에서 `makeRelayKey`를 골라 실행하고, 실행 로그에 나온 키를 복사합니다 (스크립트 속성 `RELAY_KEY`에도 들어갑니다). 새 버전으로 다시 배포합니다.
+5. [Cloudflare](https://dash.cloudflare.com)에 가입하고 Workers & Pages에서 Hello World로 Worker를 만든 뒤, 코드 편집에서 `tools/contact-relay-worker.js` 내용으로 바꿔 배포합니다.
+6. Worker 설정 → 변수 및 비밀에 `DISCORD_BOT_TOKEN`(비밀), `RELAY_KEY`(비밀), `DISCORD_CHANNEL_ID`, `CONTACT_URL`(Apps Script 웹 앱 주소)을 넣습니다. 봇 토큰은 Worker에만 둡니다.
+7. Worker 설정 → 트리거에 Cron 트리거 `* * * * *`(1분마다)를 추가합니다.
 
 ## 다루지 않는 것
 
@@ -261,12 +263,18 @@ npm start
 새 버전이 위에 옵니다. 버전 이름은 `js/build.js`의 `BUILD`와 같습니다.
 
 
+### ver.1.2.45
+
+- 악세 세팅의 "바꿔 보기"에서 지금과 다르게 고른 칸을 **파란색**으로 표시합니다. 최적 조합 찾기 뒤에 어느 칸이 바뀌었는지 바로 보입니다.
+- README의 디스코드 답장 설정(문의하기 설정, ver.1.2.44)을 실제로 쓰는 방식(Cloudflare Worker)으로 고쳤습니다.
+
 ### ver.1.2.44
 
 - 문의하기를 실제 받는 곳(루판의 구글 시트)과 연결해서 메뉴에 보이게 했습니다.
-- 받는 쪽 스크립트(`tools/contact-apps-script.gs`)
-  - 디스코드 알림 메시지에 **답장**으로 글을 쓰면 5분마다 그 글을 시트의 답장 칸에 옮기고 ✅ 반응을 답니다. 문의한 사람의 "내 문의"에 그대로 보입니다. 설정은 위 "문의하기 설정"의 디스코드에서 답장하기에 있습니다.
-  - 권한을 "이 스프레드시트만"으로 줄였습니다 (`@OnlyCurrentDoc`).
+- 디스코드 알림 메시지에 **답장**으로 글을 쓰면 1분쯤 뒤에 시트의 답장 칸에 들어가고 ✅ 반응이 달립니다. 문의한 사람의 "내 문의"에 그대로 보입니다.
+  - 디스코드가 Apps Script에서 오는 봇 요청을 막아서, 답장을 읽는 일은 무료 Cloudflare Worker(`tools/contact-relay-worker.js`)가 하고 Apps Script는 받기만 합니다.
+  - 설정은 위 "문의하기 설정"의 디스코드에서 답장하기에 있습니다.
+- 받는 쪽 스크립트(`tools/contact-apps-script.gs`)의 권한을 "이 스프레드시트만"으로 줄였습니다 (`@OnlyCurrentDoc`).
 
 ### ver.1.2.43
 
