@@ -56,17 +56,22 @@ function missingFor(needs, s) {
   return has(s, needs) ? null : OPTION_KINDS[needs] ? OPTION_KINDS[needs].label : needs;
 }
 
+/** 옵션을 뺄 때 applyOption에 넘길 값. 곱연 크뎀만 곱해서 들어가므로 (1+v)로 나눠야 정확히 되돌아간다 */
+const removeValue = (kind, v) => kind === "cd_mult" ? 1 / (1 + v) - 1 : -v;
+
 /**
- * 옵션별 DPS 상승률.
- * options: [{ name, kind, value }]
- * 반환: 같은 순서의 배열에 gain(상승률), miss(비어 있는 입력)를 붙인 것
+ * 옵션별 DPS 변화율.
+ * options: [{ name, kind, value, from }]
+ *   from: { kind, value } 가 있으면 "교체": from 옵션을 먼저 빼고 kind/value를 넣는다 (사냥석 → 힘트마 등)
+ * 반환: 같은 순서의 배열에 gain(변화율. 교체는 음수일 수 있다), miss(비어 있는 입력)를 붙인 것
  */
 export function compare(base, options) {
   const before = dpsIndex(base);
   return options.map(o => {
-    const kind = OPTION_KINDS[o.kind];
-    const miss = missingFor(kind.needs, base);
-    const gain = miss ? null : dpsIndex(applyOption(base, kind.delta(o.value))) / before - 1;
-    return Object.assign({}, o, { gain, miss });
+    const kind = OPTION_KINDS[o.kind], from = o.from ? OPTION_KINDS[o.from.kind] : null;
+    const miss = missingFor(kind.needs, base) || (from ? missingFor(from.needs, base) : null);
+    if (miss) return Object.assign({}, o, { gain: null, miss });
+    const removed = from ? applyOption(base, from.delta(removeValue(o.from.kind, o.from.value))) : base;
+    return Object.assign({}, o, { gain: dpsIndex(applyOption(removed, kind.delta(o.value))) / before - 1, miss: null });
   });
 }

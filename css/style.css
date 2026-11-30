@@ -107,9 +107,15 @@ input.check, select.check { border-color: var(--warn); box-shadow: inset 0 0 0 1
 .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; align-items: center; }
 .presets span { font-size: 12px; color: var(--muted); }
 .presets button { font-size: 12.5px; padding: 4px 9px; }
+.presets + .presets { margin-top: 6px; }
+.opt .o-from-label { font-size: 12px; color: var(--muted); padding-left: 6px; }   /* 교체 줄의 둘째 줄: 대신 빼는 것 */
+.bar.neg { background: var(--over); opacity: .55; }   /* 교체로 DPS가 내려가는 줄 */
+tr.down td.gain { color: var(--over); }
+td.name .hint { word-break: keep-all; }   /* 교체 설명이 길어서 낱말 중간에 줄이 안 바뀌게 */
 @media (max-width: 480px) {
   .opt { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
   .opt-head { display: none; } .opt .o-kind { grid-column: 2 / 4; } .opt .o-val { grid-column: 1 / 3; }
+  .opt .o-from-kind { grid-column: 2 / 4; } .opt .o-from-val { grid-column: 1 / 3; }
   td.name { min-width: 104px; } td.name .hint { display: block; font-weight: 400; }
 }
 
