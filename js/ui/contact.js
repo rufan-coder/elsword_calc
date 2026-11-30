@@ -17,7 +17,7 @@ import { $, esc } from "./dom.js";
 import { BUILD } from "../build.js";
 
 /** Apps Script 웹 앱 주소 (https://script.google.com/macros/s/.../exec). 비어 있으면 문의하기를 숨긴다 */
-export const CONTACT_URL = "";
+export const CONTACT_URL = "https://script.google.com/macros/s/AKfycbzHVtbU-0Vsher416MAM5YvIfDkuMJbzBSMdzFdiKKh6HlYo8yJ2fOZ59zRQO3vPjQ3/exec";
 
 export const CONTACT_KEY = "elsword-contact-v1";
 export const MIN_BODY = 5, MAX_BODY = 1000, MAX_ID = 40;

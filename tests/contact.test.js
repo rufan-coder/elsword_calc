@@ -57,3 +57,44 @@ test("문의하기: 받는 쪽 스크립트(tools/contact-apps-script.gs)와 번
   assert.match(gs, /MIN_BODY = 5, MAX_BODY = 1000, MAX_ID = 40/);
   assert.ok(!/discord\.com\/api\/webhooks/.test(gs), "웹후크 주소는 스크립트 속성에만 둔다");
 });
+
+test("문의하기: 답장 중계 Worker(tools/contact-relay-worker.js)는 알림 제목을 gs 와 같은 꼴로 읽고, 키·토큰을 코드에 두지 않는다", () => {
+  const gs = readFileSync(new URL("../tools/contact-apps-script.gs", import.meta.url), "utf8");
+  const js = readFileSync(new URL("../tools/contact-relay-worker.js", import.meta.url), "utf8");
+  assert.match(gs, /title: "새 문의 " \+ code/);
+  assert.match(js, /const TITLE_RE = \/\^새 문의 \(\[A-Z2-9\]\{4\}-\[A-Z2-9\]\{4\}\)\$\/;/);
+  assert.match(js, /"User-Agent": UA/);
+  assert.ok(!/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{20,}/.test(js), "웹 앱 주소는 Worker 설정(CONTACT_URL)에 둔다");
+});
+
+test("문의하기: Worker 는 알림에 단 답장 중 ✅·❌ 가 없는 것만 오래된 것부터 보내고, 결과대로 반응을 단다", async () => {
+  const { default: worker } = await import("../tools/contact-relay-worker.js");
+  const notif = c => ({ webhook_id: "w", author: { bot: true }, embeds: [{ title: "새 문의 " + c }] });
+  const msgs = [   // 디스코드는 최신 것부터 준다
+    { id: "300", content: "잡담", author: {} },
+    { id: "250", content: "둘째 답장", author: {}, referenced_message: notif("AAAA-BBBB") },
+    { id: "200", content: "이미 옮김", author: {}, referenced_message: notif("AAAA-BBBB"), reactions: [{ me: true, emoji: { name: "✅" } }] },
+    { id: "150", content: "봇", author: { bot: true }, referenced_message: notif("AAAA-BBBB") },
+    { id: "120", content: "없는 번호", author: {}, referenced_message: notif("ZZZZ-2222") },
+    { id: "100", content: " 첫 답장 ", author: {}, referenced_message: notif("AAAA-BBBB") },
+  ];
+  const calls = [], realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    if (String(url).includes("/reactions/")) return new Response(null, { status: 204 });
+    if (String(url).startsWith("https://discord.com/")) return new Response(JSON.stringify(msgs));
+    return new Response(JSON.stringify({ ok: true, done: ["100", "250"], bad: ["120"] }));
+  };
+  try {
+    const waits = [];
+    const env = { DISCORD_BOT_TOKEN: "T", DISCORD_CHANNEL_ID: "9", RELAY_KEY: "K", CONTACT_URL: "https://example.test/exec" };
+    await worker.scheduled({}, env, { waitUntil: p => waits.push(p) });
+    await Promise.all(waits);
+  } finally { globalThis.fetch = realFetch; }
+  assert.match(calls[0].init.headers["User-Agent"], /^DiscordBot \(/);
+  const sent = JSON.parse(calls[1].init.body);
+  assert.equal(sent.relay, "K");
+  assert.deepEqual(sent.replies.map(r => [r.id, r.code, r.text]), [["100", "AAAA-BBBB", "첫 답장"], ["120", "ZZZZ-2222", "없는 번호"], ["250", "AAAA-BBBB", "둘째 답장"]]);
+  const reacts = calls.slice(2).map(c => decodeURIComponent(c.url.match(/messages\/(\d+\/reactions\/[^/]+)/)[1]));
+  assert.deepEqual(reacts, ["100/reactions/✅", "250/reactions/✅", "120/reactions/❌"]);
+});
