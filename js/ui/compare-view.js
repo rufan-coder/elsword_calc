@@ -2,7 +2,7 @@
 // 옵션 줄은 하나를 더하는 줄과, 하나가 빠지고 다른 하나가 들어가는 "교체" 줄(사냥석 → 힘트마, 뮤테이션 등)이 있다.
 
 import { $, fmt, esc, josa, signed } from "./dom.js";
-import { OPTION_KINDS, compare, cartridgeOptions } from "../calc/compare.js";
+import { OPTION_KINDS, compare } from "../calc/compare.js";
 import { has, POLAR_CAP } from "../calc/stats.js";
 
 let rowSeq = 0;
@@ -56,14 +56,6 @@ export function setOptionRows(rows) {
 
 /** 옵션 줄 지우기·추가 버튼 연결. 바뀌면 onChange를 부른다 */
 export function initCompare(onChange) {
-  // 카트리지 추가 버튼 (data-preset 은 아래 추가 버튼과 같은 형식)
-  for (const c of cartridgeOptions()) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.dataset.preset = [c.name, c.kind, c.value, c.from ? c.from.kind : "", c.from ? c.from.value : ""].join("|");
-    b.textContent = c.label;
-    $("cart-presets").append(b);
-  }
   $("opts").addEventListener("click", e => {
     const del = e.target.closest(".o-del");
     if (del) { del.closest(".opt").remove(); onChange(); }

@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="css/style.css">
-<meta name="build" content="ver.1.2.41">
+<meta name="build" content="ver.1.2.42">
 <script>
 // 배포 직후에는 브라우저에 새 파일과 예전 파일이 섞여 남을 수 있다 (js/build.js 참고).
 // 그 상태로 열려서 시작 중에 오류가 나면, 이 페이지가 쓰는 파일을 전부 새로 받아 딱 한 번만 다시 연다.
@@ -177,12 +177,17 @@
       <div class="pane" id="pane-compare" role="tabpanel" aria-labelledby="tab-compare">
       <section class="panel">
         <h2>비교할 옵션</h2>
+        <ul class="hint-list compare-hint">
+          <li>카트리지는 <a href="#gear">악세 세팅</a>에서 확인해 주세요.</li>
+          <li>"바꿔 보기 모두 되돌리기"를 클릭 하고 방어구 부위에서 교체해서 확인하시면 돼요.</li>
+        </ul>
         <div class="opts" id="opts">
           <div class="opt opt-head"><span>이름</span><span>오르는 스탯</span><span>수치(%)</span><span></span></div>
         </div>
-        <!-- 카트리지 버튼은 js/data/equipment.js 의 CARTRIDGES 로 만든다 (compare-view.js) -->
-        <div class="presets" id="cart-presets">
-          <span title="가장 높은 레벨(6렙) 값이에요. 수치는 추가한 줄에서 고칠 수 있어요. 같은 카트리지를 이미 끼고 있으면 겹치지 않아요.">카트리지 추가</span>
+        <!-- 카트리지 비교는 악세 세팅의 방어구 칸에서 한다 (지금 낀 카트리지·글리터의 훈장 개수를 알아야 정확하다) -->
+        <div class="presets">
+          <span>추가</span>
+          <button type="button" data-preset="||">직접 입력</button>
         </div>
         <div class="presets">
           <span>교체 추가</span>

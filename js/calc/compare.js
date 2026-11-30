@@ -2,7 +2,6 @@
 
 import { critFromStat, statFromCrit, maxiFromStat, statFromMaxi } from "./diminish.js";
 import { dpsIndex, has, hasCrit, hasMaxi } from "./stats.js";
-import { CARTRIDGES } from "../data/equipment.js";
 
 /**
  * 비교할 수 있는 옵션 종류.
@@ -78,40 +77,4 @@ export function compare(base, options) {
     const removed = from ? applyOption(base, from.delta(removeValue(o.from.kind, o.from.value))) : base;
     return Object.assign({}, o, { gain: dpsIndex(applyOption(removed, kind.delta(o.value))) / before - 1, miss: null });
   });
-}
-
-// ----- 카트리지: 옵션 비교의 "카트리지 추가" 버튼 -----
-
-/** 카트리지 능력치 키 -> 옵션 종류, 버튼에 쓰는 짧은 이름 */
-const CART_KIND = { final: "final", add: "add", all_skill: "all_skill", cho_gang: "both", crit_dmg: "crit_dmg", boss: "boss", polar: "polar", super_adapt: "super_adapt" };
-const CART_WORD = { final: "최종", add: "추피", all_skill: "모스뎀", both: "유강강초", crit_dmg: "크뎀", boss: "보뎀", polar: "양극화", super_adapt: "초적응" };
-const pctNum = v => +(v * 100).toFixed(2);
-
-/**
- * 옵션 비교에 넣을 수 있는 카트리지 (js/data/equipment.js 의 CARTRIDGES, 가장 높은 레벨 값).
- * DPS에 들어가는 효과가 있는 것만: 수치를 모르는 것, 서포터 전용, 쿨감만 있는 것은 뺀다.
- * 효과가 둘이고 하나가 마이너스면(뮤테이션) 교체 줄: 오르는 쪽 + 빠지는 쪽.
- * 반환: [{ label: 버튼 글자, name: 옵션 이름, kind, value(%), from: { kind, value(%) } | null }]
- */
-export function cartridgeOptions() {
-  const out = [];
-  for (const [full, c] of Object.entries(CARTRIDGES)) {
-    if (c.unknown || c.supporterOnly) continue;
-    const top = arr => arr[arr.length - 1];
-    const effects = Object.entries(c.visible || {}).map(([k, arr]) => [k, top(arr)])
-      .concat(c.hidden && c.hidden.final ? [["final", top(c.hidden.final)]] : [])
-      .filter(([k]) => CART_KIND[k]).map(([k, v]) => ({ kind: CART_KIND[k], value: pctNum(v) }));
-    const up = effects.filter(e => e.value > 0), down = effects.filter(e => e.value < 0);
-    if (up.length !== 1 || down.length > 1) continue;
-    const lv = (c.visible ? Object.values(c.visible)[0] : c.hidden.final).length;
-    const short = full.replace(/^하이퍼 카트리지 \[(.+)\]$/, "$1").replace(/ 카트리지 Type - /, " ");
-    const hyper = c.group === "hyper", word = CART_WORD[up[0].kind];
-    const from = down.length ? { kind: down[0].kind, value: -down[0].value } : null;
-    out.push({
-      label: `${short} (${word} ${up[0].value}%${from ? `·${CART_WORD[from.kind]} −${from.value}%` : ""})`,
-      name: hyper ? `${short}(${lv}렙)` : `${short} ${word}(${lv}렙)`,
-      kind: up[0].kind, value: up[0].value, from,
-    });
-  }
-  return out;
 }
