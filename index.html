@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="css/style.css">
-<meta name="build" content="ver.1.2.42">
+<meta name="build" content="ver.1.2.43">
 <script>
 // 배포 직후에는 브라우저에 새 파일과 예전 파일이 섞여 남을 수 있다 (js/build.js 참고).
 // 그 상태로 열려서 시작 중에 오류가 나면, 이 페이지가 쓰는 파일을 전부 새로 받아 딱 한 번만 다시 연다.
@@ -37,6 +37,7 @@
     <nav class="menu" aria-label="메뉴">
       <a href="#spec" data-page="spec">스펙 계산</a>
       <a href="#gear" data-page="gear">악세 세팅</a>
+      <a href="#contact" data-page="contact" hidden>문의하기</a>
     </nav>
   </header>
 
@@ -306,6 +307,54 @@
     </div>
   </div>
   <div class="gear-float" id="gear-float" hidden></div>
+  </main>
+
+  <!-- 문의하기: js/ui/contact.js 의 CONTACT_URL(구글 시트 Apps Script 웹 앱)이 있을 때만 메뉴에 보인다 -->
+  <main class="page" id="page-contact" hidden>
+  <div class="cols">
+    <div class="col">
+      <section class="panel">
+        <h2>문의하기 <small>루판에게 바로 전달돼요</small></h2>
+        <ul class="hint-list compare-hint">
+          <li>계산이 이상한 점이나 있었으면 하는 기능을 적어 주세요.</li>
+          <li>답장은 오른쪽 "내 문의"에서 볼 수 있어요. 답장이 오면 위 메뉴의 문의하기에 점이 생겨요.</li>
+          <li>비밀번호 같은 개인 정보는 적지 마세요.</li>
+        </ul>
+        <form id="contact-form" novalidate>
+          <div class="field">
+            <label for="contact-body">문의 내용</label>
+            <textarea id="contact-body" maxlength="1000" placeholder="예: 악세 세팅에서 ○○ 아바타를 골랐는데 세트 효과가 안 들어가요."></textarea>
+            <div class="contact-count" id="contact-count">0 / 1000</div>
+          </div>
+          <div class="field">
+            <label for="contact-discord">디코 아이디 (선택)</label>
+            <input type="text" id="contact-discord" maxlength="40" placeholder="디코로도 연락받고 싶으면 적어 주세요">
+          </div>
+          <!-- 봇이 채우는 숨은 칸: 사람에게는 안 보인다. 채워져 있으면 저장하지 않는다 -->
+          <input type="text" class="contact-trap" id="contact-website" tabindex="-1" autocomplete="off" aria-hidden="true">
+          <div class="contact-row">
+            <button type="submit" class="primary" id="contact-send">문의 보내기</button>
+            <span class="hint" id="contact-ver"></span>
+          </div>
+          <p class="contact-status" id="contact-status" role="status" hidden></p>
+        </form>
+      </section>
+    </div>
+    <div class="col">
+      <section class="panel">
+        <h2>내 문의 <small>이 브라우저에서 보낸 문의</small></h2>
+        <button type="button" id="contact-refresh">답장 새로 보기</button>
+        <ul class="contact-list" id="contact-list"></ul>
+        <form class="contact-find" id="contact-find" novalidate>
+          <label for="contact-code">다른 기기에서 보낸 문의 찾기</label>
+          <div class="contact-find-row">
+            <input type="text" id="contact-code" maxlength="12" placeholder="문의 번호 (예: K7P2-9QXA)">
+            <button type="submit">찾기</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </div>
   </main>
 
   <footer class="site-footer"><span id="data-patch"></span>문의 디코: <b>ru_fan</b>으로 연락주세요.</footer>

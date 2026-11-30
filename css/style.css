@@ -252,3 +252,33 @@ table.gear-out.stats tr.hidden-stat.diff td { color: var(--fg); }
 .checks { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 6px; font-size: 13px; }
 .checks label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
 ul.notes { margin: 14px 0 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; } ul.notes li + li { margin-top: 3px; }
+
+/* 문의하기 */
+body[data-page="contact"] .chars { display: none; }   /* 캐릭터와 상관없는 화면 */
+.menu a.new::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 5px; border-radius: 50%; background: var(--over); vertical-align: 2px; }   /* 새 답장 */
+#page-contact .field + .field { margin-top: 12px; }
+#contact-body { width: 100%; min-height: 150px; resize: vertical; padding: 9px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel-2); font: inherit; color: inherit; line-height: 1.5; }
+#contact-body:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.contact-count { text-align: right; font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+.contact-count.over { color: var(--warn); }
+.contact-trap { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.contact-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
+.contact-status { margin: 12px 0 0; padding: 9px 12px; border-radius: 8px; font-size: 13px; word-break: keep-all; background: var(--accent-soft); }
+.contact-status.err { background: var(--best-soft); color: var(--warn); }
+.contact-status[hidden] { display: none; }
+.contact-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.contact-empty { color: var(--muted); font-size: 12.5px; }
+.contact-item { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--panel-2); }
+.contact-item .meta { font-size: 12px; color: var(--muted); }
+.contact-item .meta b { color: var(--fg); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.contact-item .q { margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; font-size: 13px; }
+.contact-reply { margin-top: 8px; padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--panel); border-radius: 0 6px 6px 0; }
+.contact-reply.new { border-left-color: var(--over); }
+.contact-reply .who { font-size: 12px; font-weight: 600; color: var(--accent); }
+.contact-reply p { margin: 4px 0 0; white-space: pre-wrap; word-break: break-word; font-size: 13px; }
+.contact-wait { margin-top: 8px; font-size: 12px; color: var(--muted); }
+.contact-find { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.contact-find label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.contact-find-row { display: flex; gap: 6px; }
+.contact-find-row input { flex: 1 1 auto; }
+.contact-find-row button { flex: none; white-space: nowrap; }

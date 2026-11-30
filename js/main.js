@@ -13,11 +13,12 @@ import { initScreenshot, clearFilled } from "./ui/screenshot-view.js";
 import { initGear, renderGear, syncBuffItems, resyncBuffItems, KEY as GEAR_KEY } from "./ui/gear-view.js";
 import { initChars, renderChars } from "./ui/chars.js";
 import { DATA_PATCH } from "./data/patch.js";
+import { initContact, showContact, contactEnabled } from "./ui/contact.js";
 import { resolve } from "./calc/stats.js";
 import { BUILD } from "./build.js";
 
 const TABS = ["compare", "ckb", "socket"];
-const PAGES = ["spec", "gear"];   // 위 메뉴: 스펙 계산, 악세 세팅
+const PAGES = ["spec", "gear", "contact"];   // 위 메뉴: 스펙 계산, 악세 세팅, 문의하기 (문의하기는 주소가 있을 때만)
 let tab = "compare", page = "spec";
 let defaultSnapshot = "";
 
@@ -27,9 +28,9 @@ function setTab(name) {
   saveTab(tab);
 }
 
-/** 위 메뉴로 화면을 바꾼다 (주소 끝의 #spec, #gear) */
+/** 위 메뉴로 화면을 바꾼다 (주소 끝의 #spec, #gear, #contact) */
 function setPage(name) {
-  page = PAGES.includes(name) ? name : "spec";
+  page = PAGES.includes(name) && (name !== "contact" || contactEnabled()) ? name : "spec";
   document.body.dataset.page = page;
   for (const p of PAGES) $("page-" + p).hidden = p !== page;
   for (const a of document.querySelectorAll(".menu a")) a.toggleAttribute("aria-current", a.dataset.page === page);
@@ -44,6 +45,7 @@ function fitSticky() {
 }
 
 function render() {
+  if (page === "contact") return;   // 문의하기 화면에서는 계산할 것이 없다 (글을 쓸 때마다 다시 계산하지 않게)
   syncBuffItems();   // 버프 세팅의 얼상·귀걸이 = 악세 세팅 "지금"의 일반 악세
   const input = readInputs();
   const ctx = Object.assign(input, { base: resolve(input.win, input.job, input.resist, input.setup) });
@@ -82,8 +84,10 @@ function start() {
   initSocket();
   initScreenshot(render);
   initGear(render);
-  window.addEventListener("hashchange", () => { setPage(location.hash.slice(1)); render(); window.scrollTo(0, 0); });
+  initContact();
+  window.addEventListener("hashchange", () => { setPage(location.hash.slice(1)); if (page === "contact") showContact(); render(); window.scrollTo(0, 0); });
   setPage(location.hash.slice(1));
+  if (page === "contact") showContact();
   $("reset").addEventListener("click", () => { loadState(DEFAULTS); resyncBuffItems(); syncSocketControls(); clearFilled(); render(); });
   document.querySelector(".tabs").addEventListener("click", e => {
     const b = e.target.closest('[role="tab"]');
