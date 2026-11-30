@@ -2,14 +2,14 @@
 // 캐릭터 창 스크린샷을 올리면 아이콘을 알아봐서 "지금" 칸을 채운다.
 
 import { $, esc, signed, trimPct } from "./dom.js";
-import { ACC_SLOTS, ACCESSORIES, NEW_ACCESSORIES, ARMOR_AVATARS, WEAPON_AVATARS, OUTFITS, WEAPONS, ATMA, AVATAR_SET_LIMIT } from "../data/accessories.js";
+import { ACC_SLOTS, ACCESSORIES, NEW_ACCESSORIES, ARMOR_AVATARS, WEAPON_AVATARS, ANY_WEAPON_AVATARS, OUTFITS, WEAPONS, ATMA, AVATAR_SET_LIMIT } from "../data/accessories.js";
 import { ICONS } from "../data/icons.js";
 import { compareGear, emptyGear, STAT_NAMES, IGNORED, EQUIP_PARTS, equipCartridges } from "../calc/gear.js";
 import { ARMOR_TYPES, ARMOR_SETS, ARMOR_REROLL, ARMOR_SIJUM, CARTRIDGES } from "../data/equipment.js";
 import { optimizeGear, townsToTry, sortByTown, lockFrom, OVER_PENALTY } from "../calc/gear-optimize.js";
 import { TOWN_BUFFS, BUFF_ITEMS, MAX_ENHANCE } from "../data/buffs.js";
 import { capOver, CAP_NOTES } from "../calc/caps.js";
-import { SWAP_STONES } from "../data/stones.js";
+import { SWAP_STONES, SWAP_DEFAULT, SWAP_NONE } from "../data/stones.js";
 import { findCharWindow, equipCells } from "../ocr/equip-window.js";
 import { matchCell, isEmptySlot, decodeFeature, encodeFeature, featureDistance, KEEP_BACKGROUND, MAX_DISTANCE } from "../ocr/icons.js";
 
@@ -64,7 +64,7 @@ function choices(group, slot) {
     return items.filter(a => a.atma).map(opt).concat(items.filter(a => !a.atma).reverse().map(opt));
   }
   else if (slot === "outfit") list = OUTFITS.map(o => [o.name, o.name]);
-  else if (slot === "wavatar") list = WEAPON_AVATARS.map(w => [w.name, w.name]);
+  else if (slot === "wavatar") return ANY_WEAPON_AVATARS.map(w => [w.name, w.name]).concat(WEAPON_AVATARS.map(w => [w.name, w.name]).reverse());   // "아무거나"를 맨 위에
   else list = Object.keys(ARMOR_AVATARS).map(n => [n, n]);
   return list.reverse();
 }
@@ -366,12 +366,12 @@ const shortSpan = (cdr, target) => target != null && cdr < target - 1e-9 ? `<spa
 
 /** 크리·극대 소켓 기준: 켜져 있으면 크리·극대 마법석 대신 끼울 마법석 ("소켓 교체 기준"에서 고른 것) */
 function socketRule() {
-  if (!$("gear-ckb-sockets").checked) return null;
+  if ($("gear-socket-stone").value === SWAP_NONE) return null;   // 교체 X: 소켓은 그대로 두고 크리·극대 변화를 그대로 센다
   return { partners: [slotStone()] };
 }
 /** "소켓 교체 기준"에서 고른 마법석 (네블론 소켓 후보로도 쓴다) */
 function slotStone() {
-  const stone = SWAP_STONES.find(x => x.key === $("gear-socket-stone").value) || SWAP_STONES[0];
+  const stone = SWAP_STONES.find(x => x.key === $("gear-socket-stone").value) || SWAP_STONES.find(x => x.key === SWAP_DEFAULT);   // 교체 X여도 네블론 칸 후보는 사냥석
   return { name: stone.name, stats: stone.stats };
 }
 /** 소켓 교체를 교체 결과 스탯창에 반영할지 */
@@ -548,7 +548,7 @@ function allSelects() { return [...document.querySelectorAll("#gear-tables selec
 const DEFAULT_WEAPON = "사룡무";
 
 function saveGear() {
-  const s = { v: 2, sel: Object.fromEntries(allSelects().map(e => [e.id, e.value])), avatarSets: nowAvatarSets, nextAvatarSets, locks: readLocks(), lockVersion: LOCK_VERSION, cdrTarget: $("gear-cdr-target").value, ckbSockets: $("gear-ckb-sockets").checked, socketStone: $("gear-socket-stone").value, applySockets };
+  const s = { v: 2, sel: Object.fromEntries(allSelects().map(e => [e.id, e.value])), avatarSets: nowAvatarSets, nextAvatarSets, locks: readLocks(), lockVersion: LOCK_VERSION, cdrTarget: $("gear-cdr-target").value, socketStone: $("gear-socket-stone").value, applySockets };
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* 저장이 막힌 환경 */ }
 }
 /** 기본 고정: 일반 악세 쪽은 DEFAULT_LOCKS 대로, 아바타 쪽은 keep 에 있는 것만 */
@@ -575,8 +575,9 @@ function loadGear() {
       else for (const e of document.querySelectorAll("#gear-tables input[data-lock]")) e.checked = s.locks.includes(e.dataset.lock);
     }
     if (typeof s.cdrTarget === "string") $("gear-cdr-target").value = s.cdrTarget;
-    if (typeof s.ckbSockets === "boolean") $("gear-ckb-sockets").checked = s.ckbSockets;
-    if (SWAP_STONES.some(x => x.key === s.socketStone)) $("gear-socket-stone").value = s.socketStone;
+    // 예전의 "소켓을 바꿔서 계산하기" 체크를 꺼 둔 사람은 교체 X. 목록에서 빠진 마법석(지트마 등)을 골라 뒀으면 처음 값(사냥석) 그대로
+    if (s.ckbSockets === false || s.socketStone === SWAP_NONE) $("gear-socket-stone").value = SWAP_NONE;
+    else if (SWAP_STONES.some(x => x.key === s.socketStone)) $("gear-socket-stone").value = s.socketStone;
     applySockets = s.applySockets === true;
   } catch (e) { /* 못 읽으면 처음 상태로 */ }
   return restored;
@@ -684,7 +685,8 @@ async function fillFromShot(file, onChange) {
 // ----- 시작 -----
 export function initGear(onChange) {
   buildTables();
-  $("gear-socket-stone").innerHTML = SWAP_STONES.map(x => `<option value="${x.key}">${esc(x.name)}</option>`).join("");
+  $("gear-socket-stone").innerHTML = SWAP_STONES.map(x => `<option value="${x.key}">${esc(x.name)}</option>`).join("") + `<option value="${SWAP_NONE}">교체 X</option>`;
+  $("gear-socket-stone").value = SWAP_DEFAULT;
   $("gear-now-weapon-weapon").value = DEFAULT_WEAPON;
   const restored = loadGear();
   // 방어구 칸이 처음 생겼을 때는 하의·신발 강화를 버프 세팅 값으로 시작한다
@@ -774,7 +776,6 @@ export function initGear(onChange) {
     saveGear(); onChange();
   });
   $("gear-cdr-target").addEventListener("input", saveGear);
-  $("gear-ckb-sockets").addEventListener("change", () => { saveGear(); onChange(); });
   $("gear-socket-stone").addEventListener("change", () => { saveGear(); onChange(); });
   $("gear-reset-next").addEventListener("click", () => {
     for (const e of allSelects()) if (e.id.startsWith("gear-next-") && [...e.options].some(o => o.value === SAME)) e.value = SAME;

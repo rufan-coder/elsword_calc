@@ -353,6 +353,22 @@ export const SETS = {
  * 자동 찾기에서 추천하지 않는 아이템 (구하기 힘든 것). 지금 끼고 있으면 그대로 둘 수는 있고, 화면의 고르기 목록에도 그대로 있다.
  *   블러디 나이트메어·세크리드 나이츠·아이테르 노블리타스 무기: 물마공이 250으로 다른 무기 아바타(200)보다 높지만 구비하기 힘들다
  */
+/**
+ * 세트 없이 능력치만 같은 무기 아바타 묶음 ("아무거나"). 어느 것을 껴도 DPS가 같을 때 자동 찾기가 특정 이름 대신 이 이름으로 알려 주고,
+ * 화면의 무기 아바타 목록에도 맨 위에 있다. 세트가 없는 것으로 계산한다 (무악 세트 개수에 안 들어간다).
+ */
+export const ANY_WEAPON_AVATARS = [
+  { name: "100강배 무기 아무거나", set: "없음", stats: { patk: 200, matk: 200, hp100: 0.05 } },
+  { name: "강역강 무기 아무거나", set: "없음", stats: { patk: 200, matk: 200, hp_over: 0.05, hp_under: 0.05 } },
+];
+const sameStats = (a, b) => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => a[k] === b[k]);
+/** 무기 아바타 name 과 능력치가 같은 "아무거나" 이름. 없으면 null */
+export function anyWeaponAvatar(name) {
+  const w = WEAPON_AVATARS.find(x => x.name === name);
+  const any = w && ANY_WEAPON_AVATARS.find(a => sameStats(a.stats, w.stats));
+  return any ? any.name : null;
+}
+
 export const OPTIMIZE_SKIP_ITEMS = new Set(["블러디 나이트메어 무기", "세크리드 나이츠 무기", "아이테르 노블리타스 무기"]);
 
 export const OPTIMIZE_SKIP_SETS = new Set([

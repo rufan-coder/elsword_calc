@@ -31,7 +31,7 @@
 //   DPS가 가장 높은 것을 끼운다 (줄면 빼서 손해가 가장 적은 것을 뺀다). 고르는 기준은 지금 스탯창에 방어구 변화만 반영한 상태.
 //   크리·극대 소켓 기준을 꺼도 센다.
 
-import { ACCESSORIES, NEW_ACCESSORIES, ARMOR_AVATARS, WEAPON_AVATARS, OUTFITS, WEAPONS, SETS, ATMA, AVATAR_SET_LIMIT, SPIRIT_STONES } from "../data/accessories.js";
+import { ACCESSORIES, NEW_ACCESSORIES, ARMOR_AVATARS, WEAPON_AVATARS, ANY_WEAPON_AVATARS, OUTFITS, WEAPONS, SETS, ATMA, AVATAR_SET_LIMIT, SPIRIT_STONES } from "../data/accessories.js";
 import { critFromStat, statFromCrit, maxiFromStat, statFromMaxi } from "./diminish.js";
 import { resolve, dpsIndex, has, baseAttack } from "./stats.js";
 import { setupWithTown, buffItems } from "./buffs.js";
@@ -40,7 +40,7 @@ import { CRIT_MAXI_PER_SLOT } from "../data/stones.js";
 import { ARMOR_TYPES, ARMOR_PART_ENHANCE, ARMOR_SETS, ARMOR_REROLL, ARMOR_SIJUM, CARTRIDGES, ARMOR_BASE_ATTACK, ENHANCE_MULT } from "../data/equipment.js";
 
 const ACC_BY_NAME = new Map([...ACCESSORIES, ...NEW_ACCESSORIES].map(a => [a.name, a]));
-const WAVATAR_BY_NAME = new Map(WEAPON_AVATARS.map(w => [w.name, w]));
+const WAVATAR_BY_NAME = new Map([...WEAPON_AVATARS, ...ANY_WEAPON_AVATARS].map(w => [w.name, w]));   // "아무거나"는 세트 없이 능력치만
 const OUTFIT_BY_NAME = new Map(OUTFITS.map(o => [o.name, o]));
 const WEAPON_BY_NAME = new Map(WEAPONS.map(w => [w.name, w]));
 

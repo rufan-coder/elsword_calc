@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="css/style.css">
-<meta name="build" content="ver.1.2.39">
+<meta name="build" content="ver.1.2.40">
 <script>
 // 배포 직후에는 브라우저에 새 파일과 예전 파일이 섞여 남을 수 있다 (js/build.js 참고).
 // 그 상태로 열려서 시작 중에 오류가 나면, 이 페이지가 쓰는 파일을 전부 새로 받아 딱 한 번만 다시 연다.
@@ -273,16 +273,14 @@
           <div class="unit"><input type="number" id="gear-cdr-target" step="0.01" min="0" inputmode="decimal" aria-describedby="gear-cdr-hint"><span>%</span></div>
           <span class="hint" id="gear-cdr-hint">비워 두면 스탯창 값</span>
         </div>
-        <div class="checks ckb-sockets">
-          <label><input type="checkbox" id="gear-ckb-sockets" checked> 크리·극대가 바뀐 만큼 소켓(6%)을 바꿔서 계산하기</label>
-        </div>
         <div class="cdr-target">
           <label for="gear-socket-stone">소켓 교체 기준</label>
           <select id="gear-socket-stone" aria-describedby="gear-socket-hint"></select>
         </div>
         <!-- 설명은 한 문장씩 줄을 나눠 적는다 (한 덩어리로 쓰면 읽기 힘들다) -->
         <ul class="hint-list" id="gear-socket-hint">
-          <li>켜 두면 장비로 크리·극대가 바뀐 만큼 그 마법석(6%)을 "소켓 교체 기준"의 마법석과 바꿔서 계산해요.</li>
+          <li>장비로 크리·극대가 바뀐 만큼 그 마법석(6%)을 "소켓 교체 기준"의 마법석(힘트마·사냥석)과 바꿔서 계산해요.</li>
+          <li>"교체 X"를 고르면 소켓은 그대로 두고 바뀐 크리·극대를 그대로 세요.</li>
           <li>칸 수는 바뀐 양을 6%로 나눠 반올림해요 (크리 +10%면 크리 2칸을 빼고 사냥석 2칸 → 보뎀 +5%, 최적 크극보다 조금 낮아도 그대로 세요).</li>
           <li>줄었으면 반대로 크리·극대를 더 끼워요.</li>
           <li>3% 미만이면 소켓은 그대로 두고 바뀐 값을 그대로 세요.</li>

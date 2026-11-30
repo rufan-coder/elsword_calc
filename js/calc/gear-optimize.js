@@ -30,7 +30,7 @@
 //   - 무기 종류는 바꾸지 않는다
 //   - 오래된 세트(OPTIMIZE_SKIP_SETS)는 세트로 맞추려고 하지 않는다. 아이템은 낱개로 고를 수 있고, 우연히 같은 세트가 모이면 그 효과는 계산에 들어간다
 
-import { ACCESSORIES, ACC_SLOTS, WEAPON_AVATARS, OUTFITS, ARMOR_AVATARS, SETS, ATMA, AVATAR_SET_LIMIT, OPTIMIZE_SKIP_SETS, OPTIMIZE_SKIP_ITEMS } from "../data/accessories.js";
+import { ACCESSORIES, ACC_SLOTS, WEAPON_AVATARS, OUTFITS, ARMOR_AVATARS, SETS, ATMA, AVATAR_SET_LIMIT, OPTIMIZE_SKIP_SETS, OPTIMIZE_SKIP_ITEMS, anyWeaponAvatar } from "../data/accessories.js";
 import { gearScorer, gearEffects, countSets, IGNORED, itemStats } from "./gear.js";
 import { TOWN_BUFFS } from "../data/buffs.js";
 import { capOver } from "./caps.js";
@@ -670,6 +670,16 @@ function searchOne(ctx, now, start, { locked = [], cdrTarget = null, plans: keep
       }
       if (best) { g = best.g; cur = Math.max(cur, best.v); kept += size; found = true; }
     }
+  }
+
+  // ----- 7) 무기 아바타: 고른 것을 같은 능력치의 "아무거나"(세트 없음)로 바꿔도 점수가 같으면 그렇게 알려 준다 -----
+  // (세트 효과에 쓰이지 않으면 100강배 무기는 어느 것이든 같다. 특정 이름을 대면 그 무기여야 하는 것처럼 보인다)
+  const any = anyWeaponAvatar(g.wavatar);
+  if (any && g.wavatar !== start.wavatar && !locked.includes("wavatar")) {
+    const n = clone(g);
+    n.wavatar = any;
+    const v = value(n);
+    if (v >= cur - SAME_SCORE) { g = n; cur = Math.max(cur, v); }
   }
 
   const end = judge(g), gain = realScorer.evaluate(g).value - 1;

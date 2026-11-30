@@ -5,7 +5,7 @@ import { gearScorer, gearEffects, emptyGear, compareGear } from "../js/calc/gear
 import { buildSetup } from "../js/calc/buffs.js";
 import { resolve } from "../js/calc/stats.js";
 import { capOver } from "../js/calc/caps.js";
-import { ACCESSORIES, WEAPON_AVATARS, OPTIMIZE_SKIP_SETS, OPTIMIZE_SKIP_ITEMS } from "../js/data/accessories.js";
+import { ACCESSORIES, WEAPON_AVATARS, OPTIMIZE_SKIP_SETS, OPTIMIZE_SKIP_ITEMS, ANY_WEAPON_AVATARS, anyWeaponAvatar } from "../js/data/accessories.js";
 import { CLASS } from "../js/data/classes.js";
 import { near, PICARO } from "./helpers.js";
 
@@ -250,4 +250,32 @@ test("자동 찾기: 바꾼 칸을 지금 것으로 되돌려도 점수가 같�
     }
   }
   assert.equal(typeof r.kept, "number");
+});
+
+test("무기 아바타 \"아무거나\": 능력치가 같은 무기끼리 묶인다 (물마공이 다르면 따로)", () => {
+  assert.equal(anyWeaponAvatar("심연의 존재 무기"), "100강배 무기 아무거나");
+  assert.equal(anyWeaponAvatar("비룡승운 무기"), "100강배 무기 아무거나");
+  assert.equal(anyWeaponAvatar("팬텀 베일 무기"), "강역강 무기 아무거나");
+  assert.equal(anyWeaponAvatar("블러디 나이트메어 무기"), null);   // 물마공 250
+  assert.equal(anyWeaponAvatar("에이전트 누스 무기"), null);
+  for (const a of ANY_WEAPON_AVATARS) assert.ok(WEAPON_AVATARS.filter(w => anyWeaponAvatar(w.name) === a.name).length >= 2, a.name);
+});
+
+test("자동 찾기: 세트에 쓰이지 않는 100강배 무기 아바타는 \"100강배 무기 아무거나\"로 알려 준다", () => {
+  // 위 블러디 나이트메어 테스트와 같은 캐릭터: 무기 아바타는 HP100 5% 쪽이 좋다
+  const c = { ...ctx, win: { ...ctx.win, polar: 0.6, add: 2.0, all_skill: 2.0 } };
+  const locked = LOCKABLE.filter(k => k !== "wavatar"), plain = Object.assign(emptyGear(), { weapon: "사룡무" });
+  const r = optimizeGear(c, plain, { locked });
+  assert.equal(r.gear.wavatar, "100강배 무기 아무거나");
+  const scorer = gearScorer(c, plain), one = name => scorer.evaluate({ ...r.gear, wavatar: name }).value;
+  near(one("100강배 무기 아무거나"), one("심연의 존재 무기"), 12);   // 세트가 안 켜지면 어느 것이든 같다
+  near(one("100강배 무기 아무거나"), one("비룡승운 무기"), 12);
+});
+
+test("자동 찾기: 무악 세트를 맞추는 데 필요한 무기 아바타는 그 이름 그대로 알려 준다", () => {
+  // 심연의 존재 무악 한 조각을 끼고 있으면 심연의 존재 무기로 2세트(추피 5%)가 켜져서 다른 100강배 무기보다 좋다
+  const c = { ...ctx, win: { ...ctx.win, polar: 0.6, add: 2.0, all_skill: 2.0 } };
+  const locked = LOCKABLE.filter(k => k !== "wavatar");
+  const now = Object.assign(emptyGear(), { weapon: "사룡무", avatar: { face_top: "심연의 존재 : 심연의 인도" } });
+  assert.equal(optimizeGear(c, now, { locked }).gear.wavatar, "심연의 존재 무기");
 });
