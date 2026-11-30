@@ -1,4 +1,5 @@
 // 캐릭터 여러 개 저장: 스펙 계산·악세 세팅 입력을 캐릭터마다 따로 둔다 (이 브라우저에만 저장).
+// 화면에서는 오른쪽 위 메뉴 아래에 캐릭터마다 버튼이 있고, 누르면 그 캐릭터로 바뀐다.
 //
 // 지금 고른 캐릭터의 값은 원래 저장 자리(스펙 계산 키, 악세 세팅 키)에 그대로 두고, 화면은 지금처럼 거기만 읽고 쓴다.
 // 다른 캐릭터로 바꿀 때만 지금 값을 목록에 옮겨 두고, 고른 캐릭터의 값을 원래 자리에 넣은 뒤 페이지를 다시 연다.
@@ -97,10 +98,10 @@ export function charLabels(d, activeCls, fallbackCls) {
 
 // ----- 화면 -----
 
-let store = null, data = null, keys = null, fallbackCls = "", shown = "";
+let store = null, data = null, keys = null, fallbackCls = "", shown = "", labels = [];
 
 /**
- * 맨 위 "저장된 캐릭터" 줄을 연다. 저장이 막힌 환경(시크릿 창 일부 등)이면 줄을 숨긴 채로 둔다.
+ * 오른쪽 위 캐릭터 버튼 줄을 연다. 저장이 막힌 환경(시크릿 창 일부 등)이면 줄을 숨긴 채로 둔다.
  * specKey, gearKey: 스펙 계산·악세 세팅이 쓰는 저장 키, defaultCls: 예시 값의 전직
  */
 export function initChars(specKey, gearKey, defaultCls) {
@@ -111,16 +112,13 @@ export function initChars(specKey, gearKey, defaultCls) {
   } catch (e) { store = data = null; return; }
   keys = { spec: specKey, gear: gearKey };
   fallbackCls = defaultCls;
-  const reopen = () => location.reload();
-  const sel = $("char-sel");
-  // 화면 전체의 input/change(다시 계산하고 지금 값을 저장)로 가지 않게 막는다.
-  // 막지 않으면 고른 캐릭터의 값을 넣은 뒤에 지금 화면 값이 그 위를 덮어쓴다.
-  sel.addEventListener("input", e => e.stopPropagation());
-  sel.addEventListener("change", e => {
-    e.stopPropagation();
-    if (switchChar(store, data, keys, +sel.value)) reopen();
+  const reopen = () => location.reload();   // 고른 캐릭터의 저장값으로 처음부터 다시 연다
+  $("char-list").addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.add != null) { addChar(store, data, keys); reopen(); return; }
+    if (switchChar(store, data, keys, +b.dataset.id)) reopen();
   });
-  $("char-add").addEventListener("click", () => { addChar(store, data, keys); reopen(); });
   $("char-rename").addEventListener("click", () => {
     const name = prompt(`캐릭터 이름 (최대 ${NAME_MAX}자, 비우면 전직 이름을 써요)`, find(data, data.active).name);
     if (name == null) return;
@@ -128,22 +126,37 @@ export function initChars(specKey, gearKey, defaultCls) {
     renderChars($("cls").value);
   });
   $("char-del").addEventListener("click", () => {
-    const label = sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : "";
-    if (!confirm(`'${label}' 캐릭터의 저장값을 지울까요? 되돌릴 수 없어요.`)) return;
+    const cur = labels.find(c => c.id === data.active);
+    if (!confirm(`'${cur ? cur.label : ""}' 캐릭터의 저장값을 지울까요? 되돌릴 수 없어요.`)) return;
     if (removeChar(store, data, keys)) reopen();
   });
   $("chars").hidden = false;
 }
 
-/** 목록 이름을 지금 화면에 맞춘다 (이름을 안 붙인 캐릭터는 전직을 바꾸면 이름도 바뀐다) */
+/** 캐릭터 버튼을 지금 화면에 맞춘다 (이름을 안 붙인 캐릭터는 전직을 바꾸면 이름도 바뀐다) */
 export function renderChars(activeCls) {
   if (!data) return;
-  const list = charLabels(data, activeCls, fallbackCls), key = JSON.stringify(list);
-  $("char-del").disabled = data.list.length < 2;
-  if (key === shown) return;   // 바뀐 게 없으면 목록을 다시 만들지 않는다 (고르는 중에 값이 되돌아가지 않게)
+  labels = charLabels(data, activeCls, fallbackCls);
+  const key = JSON.stringify([labels, data.active]);
+  if (key === shown) return;   // 바뀐 게 없으면 버튼을 다시 만들지 않는다
   shown = key;
-  const sel = $("char-sel");
-  sel.length = 0;
-  for (const c of list) sel.add(new Option(c.label, String(c.id)));
-  sel.value = String(data.active);
+  const list = $("char-list");
+  list.textContent = "";
+  for (const c of labels) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.id = c.id;
+    b.textContent = b.title = c.label;
+    b.setAttribute("aria-pressed", c.id === data.active);
+    list.append(b);
+  }
+  const add = document.createElement("button");
+  add.type = "button";
+  add.className = "add";
+  add.dataset.add = "";
+  add.textContent = "+";
+  add.title = "캐릭터 추가 (예시 값으로 시작)";
+  add.setAttribute("aria-label", add.title);
+  list.append(add);
+  $("char-del-wrap").hidden = data.list.length < 2;   // 하나뿐이면 지울 수 없다
 }

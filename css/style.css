@@ -141,12 +141,19 @@ footer { color: var(--muted); font-size: 12px; margin-top: 22px; }
 .site-footer { margin-top: 28px; padding: 14px 0 4px; border-top: 1px solid var(--line); text-align: center; font-size: 13.5px; word-break: keep-all; }   /* 페이지 맨 아래 데이터 기준·문의 (좁은 화면에서 낱말 중간에 줄이 안 바뀌게) */
 .site-footer b { color: var(--fg); font-weight: 700; }
 
-/* 저장된 캐릭터 (맨 위 줄) */
-.chars { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: -6px 0 16px; font-size: 13px; }
-.chars label { color: var(--muted); font-size: 12.5px; }
-.chars select { width: auto; min-width: 0; max-width: 220px; }
-.chars button:disabled { cursor: not-allowed; }
+/* 저장된 캐릭터: 오른쪽 위 메뉴 아래, 캐릭터마다 버튼 (지금 캐릭터는 메뉴처럼 색이 들어감) */
+.chars { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin: -8px 0 16px; }
 .chars[hidden] { display: none; }
+.char-list { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; max-width: 100%; }
+.char-list button { border: 0; background: none; padding: 5px 12px; border-radius: 7px; color: var(--muted); font-family: var(--font-display); font-weight: 600; font-size: 13px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.char-list button:hover { color: var(--fg); }
+.char-list button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); cursor: default; }
+.char-list button.add { color: var(--accent); padding: 5px 10px; }
+.char-tools { font-size: 12px; color: var(--muted); }
+.char-tools button { border: 0; background: none; padding: 0 2px; color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
+.char-tools button:hover { color: var(--accent); }
+.char-tools #char-del:hover { color: var(--warn); }
+@media (max-width: 480px) { .chars { align-items: stretch; } .char-list { justify-content: flex-start; } .char-tools { text-align: right; } }
 
 /* 악세 세팅 */
 .gear-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
