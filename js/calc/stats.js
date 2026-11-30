@@ -165,6 +165,7 @@ export function dpsIndex(s) {
   else if (s.fixed_atk_ratio) x *= 1 + s.fixed_atk_ratio;
   x *= hpMultiplier(s.hp_over || 0, s.hp_under || 0, s.hp3_over, s.hp3_under);
   if (has(s, "adapt")) x *= adaptMult(s);
+  if (s.final_mult) x *= s.final_mult;   // 옵션 비교의 최종 데미지 (compare.js applyOption)
   // 스킬 재사용 시간 감소(cdr_gang, cdr_cho)는 DPS에 넣지 않는다 (js/data/rules.js 의 CDR_CAP 참고)
   return x;
 }

@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="css/style.css">
-<meta name="build" content="ver.1.2.40">
+<meta name="build" content="ver.1.2.41">
 <script>
 // 배포 직후에는 브라우저에 새 파일과 예전 파일이 섞여 남을 수 있다 (js/build.js 참고).
 // 그 상태로 열려서 시작 중에 오류가 나면, 이 페이지가 쓰는 파일을 전부 새로 받아 딱 한 번만 다시 연다.
@@ -180,21 +180,16 @@
         <div class="opts" id="opts">
           <div class="opt opt-head"><span>이름</span><span>오르는 스탯</span><span>수치(%)</span><span></span></div>
         </div>
-        <div class="presets">
-          <span>추가</span>
-          <button type="button" data-preset="힘트마|boss|6">힘트마</button>
-          <button type="button" data-preset="지트마|cho|5">지트마</button>
-          <button type="button" data-preset="사냥석|boss|5">사냥석</button>
-          <button type="button" data-preset="기민석|both|4">기민석</button>
-          <button type="button" data-preset="크리 마법석|crit|6">크리 6%</button>
-          <button type="button" data-preset="극대 마법석|maxi|6">극대 6%</button>
-          <button type="button" data-preset="||">직접 입력</button>
+        <!-- 카트리지 버튼은 js/data/equipment.js 의 CARTRIDGES 로 만든다 (compare-view.js) -->
+        <div class="presets" id="cart-presets">
+          <span title="가장 높은 레벨(6렙) 값이에요. 수치는 추가한 줄에서 고칠 수 있어요. 같은 카트리지를 이미 끼고 있으면 겹치지 않아요.">카트리지 추가</span>
         </div>
         <div class="presets">
           <span>교체 추가</span>
           <button type="button" data-preset="사냥석 → 힘트마|boss|6|boss|5">사냥석 → 힘트마</button>
-          <button type="button" data-preset="힘트마 → 지트마|cho|5|boss|6">힘트마 → 지트마</button>
           <button type="button" data-preset="사냥석 → 지트마|cho|5|boss|5">사냥석 → 지트마</button>
+          <button type="button" data-preset="힘트마 → 지트마|cho|5|boss|6">힘트마 → 지트마</button>
+          <button type="button" data-preset="지트마 → 힘트마|boss|6|cho|5">지트마 → 힘트마</button>
           <button type="button" data-preset="|boss||boss|">직접 입력</button>
         </div>
       </section>
@@ -281,11 +276,11 @@
         <ul class="hint-list" id="gear-socket-hint">
           <li>장비로 크리·극대가 바뀐 만큼 그 마법석(6%)을 "소켓 교체 기준"의 마법석(힘트마·사냥석)과 바꿔서 계산해요.</li>
           <li>"교체 X"를 고르면 소켓은 그대로 두고 바뀐 크리·극대를 그대로 세요.</li>
-          <li>칸 수는 바뀐 양을 6%로 나눠 반올림해요 (크리 +10%면 크리 2칸을 빼고 사냥석 2칸 → 보뎀 +5%, 최적 크극보다 조금 낮아도 그대로 세요).</li>
+          <li>바뀐 양을 6%로 나눠 반올림한 칸 수까지 바꿔 보고, DPS가 가장 높은 칸 수로 바꿔요 (크리 +10%면 크리를 0~2칸 빼고 그만큼 사냥석).</li>
+          <li>바꾸는 쪽이 그대로 두는 것보다 DPS가 낮으면 바꾸지 않아요.</li>
           <li>줄었으면 반대로 크리·극대를 더 끼워요.</li>
           <li>3% 미만이면 소켓은 그대로 두고 바뀐 값을 그대로 세요.</li>
           <li>바꾼 칸은 결과에 "소켓 교체"로 알려 줘요.</li>
-          <li>지금 소켓은 크극 최적화로 맞춰 둔 상태라고 가정해요.</li>
         </ul>
         <ul class="hint-list opt-hint">
           <li><b>최적 조합 찾기</b>는 "고정"에 체크한 칸은 "바꿔 보기"에 고른 것(그대로면 지금 것)을 그대로 두고, 나머지 칸은 게임에 있는 모든 악세에서 DPS가 가장 높은 조합을 찾아 "바꿔 보기"에 채워요.</li>

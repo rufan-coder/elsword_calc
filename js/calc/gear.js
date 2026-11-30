@@ -354,14 +354,16 @@ function dps(win, job, resist, setup, fx, fixedRatio = 0) {
 }
 
 /**
- * 크리·극대 소켓 기준 (ctx.sockets): 장비로 크리·극대가 바뀌면, 바뀐 만큼 그 스탯의 마법석(6%)을 다른 마법석과 바꿔서 센다.
- *   바꾸는 칸 수 = 바뀐 양 / 6% 를 반올림 (크리 +10% -> 2칸: 크리 −12%, 사냥석이면 보뎀 +5%). 최적 크극보다 조금 낮아도 그대로 센다.
- *   늘었으면 그 마법석을 빼고, 줄었으면 더 끼운다. 반올림해서 0칸(3% 미만)이면 소켓은 그대로 두고 바뀐 크리·극대를 그대로 센다.
- * 지금 소켓은 크극 최적화로 맞춰 둔 상태라고 가정한다.
+ * 크리·극대 소켓 기준 (ctx.sockets): 장비로 크리·극대가 바뀌면, 바뀐 만큼 그 스탯의 마법석(6%)을 다른 마법석과 바꿔 본다.
+ *   바꿔 볼 칸 수 = 0칸부터 바뀐 양 / 6% 를 반올림한 칸까지 (크리 +10% -> 최대 2칸: 크리 −12%, 사냥석이면 보뎀 +5%).
+ *   그중 DPS가 가장 높은 칸 수로 바꾼다. 바꾸는 쪽이 그대로 두는 것보다 낮으면 바꾸지 않는다 (DPS가 같으면 적게 바꾼다).
+ *   (지금 소켓이 크극 최적이 아니면, 예를 들어 극대가 넘쳐서 크리가 귀한 캐릭터는 크리를 빼는 게 손해일 수 있다)
+ *   늘었으면 그 마법석을 빼고, 줄었으면 더 끼운다. 크리를 먼저 정하고, 그 상태에서 극대를 정한다.
  * sockets.partners: 크리·극대 대신 끼우는 마법석 [{ name, stats: { boss: 0.025 } }, ...]
+ * valueOf: 스탯창 -> DPS 지수 (칸 수를 고를 때 쓴다)
  * 반환: { real: 소켓 교체까지 한 스탯창, swaps: [{ k, dir, name }] }
  */
-function settleSockets(exactWin, delta, sockets) {
+function settleSockets(exactWin, delta, sockets, valueOf) {
   let cur = exactWin;
   const swaps = [];
   for (const k of ["crit", "maxi"]) {
@@ -369,12 +371,17 @@ function settleSockets(exactWin, delta, sockets) {
     if (Math.abs(dk) < 1e-9 || !has(cur, k)) continue;
     const dir = dk > 0 ? -1 : 1, p = (dir < 0 ? sockets.add : sockets.remove)[0];
     if (!p || !Object.keys(p.stats).every(s => has(cur, s))) continue;
-    const n = Math.round(Math.abs(dk) / CRIT_MAXI_PER_SLOT + 1e-9);   // 0.5 칸은 올린다
-    if (!n) continue;
-    const d = { [k]: dir * CRIT_MAXI_PER_SLOT * n };
-    for (const [s, x] of Object.entries(p.stats)) d[s] = (d[s] || 0) - dir * x * n;
-    cur = shiftWindow(cur, d).win;
-    for (let i = 0; i < n; i++) swaps.push({ k, dir, name: p.name });
+    const max = Math.round(Math.abs(dk) / CRIT_MAXI_PER_SLOT + 1e-9);   // 0.5 칸은 올린다
+    if (!max) continue;
+    let best = { n: 0, win: cur, v: valueOf(cur) };
+    for (let n = 1; n <= max; n++) {
+      const d = { [k]: dir * CRIT_MAXI_PER_SLOT * n };
+      for (const [s, x] of Object.entries(p.stats)) d[s] = (d[s] || 0) - dir * x * n;
+      const win = shiftWindow(cur, d).win, v = valueOf(win);
+      if (v > best.v + 1e-12) best = { n, win, v };
+    }
+    cur = best.win;
+    for (let i = 0; i < best.n; i++) swaps.push({ k, dir, name: p.name });
   }
   return { real: cur, swaps };
 }
@@ -468,13 +475,15 @@ export function gearScorer(ctx, beforeGear, { ignoreSets = null } = {}) {
     const st = withPartEnhance(st0, fx, before);   // 방어구 하의·신발 강화가 바뀌었으면 크리·극대 곱연산도
     const delta = minus(fx.visible, before.visible), shifted = shiftWindow(win, delta);
     const dpsOf = w => dps(w, job, resist, st, fx, fixedOf(fx));
+    // 네블론 소켓: 늘어난(줄어든) 칸에 끼울(뺄) 마법석은 방어구마다 정해져 있다
+    const dn = (fx.nebulon || 0) - (before.nebulon || 0), plan = dn && slotStones.length ? slotPlan(g, dn) : null, ndir = dn > 0 ? 1 : -1;
+    const withSlots = w => plan ? shiftWindow(w, slotDelta(plan, ndir)).win : w;
     let real = shifted.win, swaps = [];
-    if (sockets && !exact) ({ real, swaps } = settleSockets(real, delta, sockets));
-    const dn = (fx.nebulon || 0) - (before.nebulon || 0);
-    if (dn && slotStones.length) {
-      const plan = slotPlan(g, dn), dir = dn > 0 ? 1 : -1;
-      real = shiftWindow(real, slotDelta(plan, dir)).win;
-      swaps = swaps.concat(plan.map(p => ({ k: "slot", dir, name: p.name })));
+    // 크리·극대 소켓 교체는 네블론 칸까지 넣은 DPS로 칸 수를 고른다
+    if (sockets && !exact) ({ real, swaps } = settleSockets(real, delta, sockets, w => dpsOf(withSlots(w))));
+    if (plan) {
+      real = withSlots(real);
+      swaps = swaps.concat(plan.map(p => ({ k: "slot", dir: ndir, name: p.name })));
     }
     return { shifted, real, value: dpsOf(real), swaps, setup: st };
   };

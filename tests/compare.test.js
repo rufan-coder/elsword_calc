@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolve } from "../js/calc/stats.js";
-import { compare } from "../js/calc/compare.js";
+import { compare, cartridgeOptions } from "../js/calc/compare.js";
 import { near, PICARO } from "./helpers.js";
 
 const gains = (base, options) => Object.fromEntries(compare(base, options).map(r => [r.name, r.gain]));
@@ -70,4 +70,26 @@ test("뮤테이션(초적응력 +4%, 양극화 -10%): 양극화가 천장(60%)�
   assert.ok(over.sa > 0);
   const under = at(0.592);   // 59.2% -> 49.2%: 양극화 효과가 줄어든다
   assert.ok(under.mut < under.sa);
+});
+
+test("최종 데미지: 다른 최종 데미지와 곱해져서 DPS가 그대로 n% 오르고, 스탯창 값이 없어도 계산된다", () => {
+  const base = resolve(PICARO.win, PICARO.job, PICARO.resist, PICARO.setup);
+  const [f3, back] = compare(base, [
+    { name: "최종 3%", kind: "final", value: 0.03 },
+    { name: "최종 3% → 3%", kind: "final", value: 0.03, from: { kind: "final", value: 0.03 } },
+  ]);
+  near(f3.gain, 0.03, 12);
+  near(back.gain, 0, 12);
+  near(compare({}, [{ name: "최종", kind: "final", value: 0.05 }])[0].gain, 0.05, 12);
+});
+
+test("카트리지 추가 버튼: 데이터의 6렙 값으로 만들고, DPS에 안 들어가는 것은 뺀다", () => {
+  const list = cartridgeOptions(), by = n => list.find(c => c.name === n);
+  assert.deepEqual(by("오버플로우(6렙)"), { label: "오버플로우 (최종 3%)", name: "오버플로우(6렙)", kind: "final", value: 3, from: null });
+  assert.deepEqual(by("뮤테이션(6렙)").from, { kind: "polar", value: 10 });   // 초적응력 +4%, 양극화 −10%
+  assert.equal(by("뮤테이션(6렙)").value, 4);
+  assert.equal(by("배틀 3 유강강초(6렙)").kind, "both");
+  assert.equal(by("배틀 5 보뎀(6렙)").value, 3);
+  assert.ok(!list.some(c => /엑셀레이션|서플라이|서포트|클래식 2|앰플리파이어|택티컬/.test(c.name)));   // 쿨감·서포터 전용·수치 모름
+  assert.equal(list.length, 8);
 });

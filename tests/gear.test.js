@@ -107,24 +107,29 @@ test("세트: 사룡무는 공중요새의 유산 개수에 들어간다", () =>
   near(swap(null).delta.polar, -0.05, 10);
 });
 
-test("크리·극대 소켓 기준: 바뀐 만큼(6% 단위 반올림) 소켓을 바꿔서 센다", () => {
+test("크리·극대 소켓 기준: 바뀐 만큼(6% 단위 반올림)까지 소켓을 바꿔 보고, DPS가 가장 높은 칸 수로 센다", () => {
   const scorer = gearScorer, compare = compareGear, empty = emptyGear;
   const exact = { win: PICARO.win, job: PICARO.job, resist: PICARO.resist, setup: PICARO.setup };
   const ctx = { ...exact, sockets: { partners: [{ name: "사냥석 보뎀 2.5%", stats: { boss: 0.025 } }] } };
   const val = (c, v) => scorer(c, empty()).valueOf({ visible: v, cdMults: [], finals: [] }, null) - 1;
-  const boss = PICARO.win.boss + PICARO.setup.guild_boss + PICARO.job.boss;
+  // 크리 d% 가 바뀌었을 때 n칸(0..최대)을 바꾼 값 중 가장 높은 것
+  const best = (d, max) => Math.max(...Array.from({ length: max + 1 }, (_, n) => val(exact, { crit: d - Math.sign(d) * 0.06 * n, boss: Math.sign(d) * 0.025 * n })));
   assert.ok(val(exact, { crit: 0.02 }) > 0);                       // 그대로 계산하면 크리 2%도 DPS가 오른다
   assert.equal(val(ctx, { crit: 0.02 }), val(exact, { crit: 0.02 }));   // 3% 미만: 소켓은 그대로, 크리 2%를 그대로 센다
   assert.equal(val(ctx, { crit: -0.02 }), val(exact, { crit: -0.02 }));
-  assert.ok(Math.abs(val(ctx, { crit: 0.06 }) - ((1 + boss + 0.025) / (1 + boss) - 1)) < 1e-12);   // 크리 6% -> 사냥석 2.5%로 바꾼 값
-  // 크리 +10% -> 2칸: 크리 −2%, 보뎀 +5% 와 같다 (최적이 아니어도)
-  assert.ok(Math.abs(val(ctx, { crit: 0.10 }) - val(exact, { crit: -0.02, boss: 0.05 })) < 1e-12);
-  // 크리 −10% -> 사냥석 2칸을 크리로: 크리 +2%, 보뎀 −5%
-  assert.ok(Math.abs(val(ctx, { crit: -0.10 }) - val(exact, { crit: 0.02, boss: -0.05 })) < 1e-12);
-  assert.ok(Math.abs(val(ctx, { crit: 0.03 }) - val(exact, { crit: -0.03, boss: 0.025 })) < 1e-12);   // 0.5칸은 올려서 1칸
+  for (const [d, max] of [[0.06, 1], [0.10, 2], [-0.10, 2], [0.03, 1], [0.15, 3], [-0.15, 3]]) {   // 0.5칸은 올려서 센다
+    near(val(ctx, { crit: d }), best(d, max), 12);
+    assert.ok(val(ctx, { crit: d }) >= val(exact, { crit: d }) - 1e-12, `크리 ${d}: 바꾼 쪽이 그대로 둔 것보다 낮지 않다`);
+  }
+  // 극대가 넘쳐 크리가 귀한 캐릭터: 크리를 빼고 사냥석을 넣으면 손해라서 바꾸지 않는다
+  const rich = { ...exact, win: { ...PICARO.win, boss: 3.0 } }, richCtx = { ...rich, sockets: ctx.sockets };
+  const rv = (c, v) => scorer(c, empty()).valueOf({ visible: v, cdMults: [], finals: [] }, null) - 1;
+  assert.ok(rv(rich, { crit: 0.10 }) > rv(rich, { crit: -0.02, boss: 0.05 }));   // 이 캐릭터는 크리 +10%가 사냥석 2칸보다 좋다
+  assert.equal(rv(richCtx, { crit: 0.10 }), rv(rich, { crit: 0.10 }));
+  // 결과의 "소켓 교체" 목록은 실제로 바꾼 칸만
   const flower = Object.assign(empty(), { normal: { bottom: "글로잉 플라워" } });
   const r = compare(ctx, empty(), flower);
-  assert.deepEqual(r.swaps.map(s => [s.k, s.dir, s.name]), [["crit", -1, "사냥석 보뎀 2.5%"], ["crit", -1, "사냥석 보뎀 2.5%"]]);
+  assert.ok(r.swaps.every(s => s.k === "crit" && s.dir === -1 && s.name === "사냥석 보뎀 2.5%"));
   assert.ok(Math.abs(r.win.crit - compare(exact, empty(), flower).win.crit) < 1e-12);   // 스탯창 표(소켓 반영 전)에는 오른 크리 그대로
 });
 
