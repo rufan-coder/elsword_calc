@@ -53,7 +53,7 @@ export function fillClassSkill(value) {
   sel.value = info.options[keep] ? keep : info.default;
 }
 
-const KEY = "elsword-spec-calc-v2";
+export const KEY = "elsword-spec-calc-v2";   // 캐릭터 저장(chars.js)도 이 키를 쓴다
 const VERSION = 2;   // 저장 형식이 바뀔 때 올린다 (readSaved의 보정 참고)
 
 /** state를 화면 입력칸에 채운다 */

@@ -13,7 +13,8 @@ import { SWAP_STONES } from "../data/stones.js";
 import { findCharWindow, equipCells } from "../ocr/equip-window.js";
 import { matchCell, isEmptySlot, decodeFeature, encodeFeature, featureDistance, KEEP_BACKGROUND, MAX_DISTANCE } from "../ocr/icons.js";
 
-const KEY = "elsword-gear-v1", ICON_KEY = "elsword-gear-icons-v1";
+export const KEY = "elsword-gear-v1";   // 캐릭터 저장(chars.js)도 이 키를 쓴다
+const ICON_KEY = "elsword-gear-icons-v1";   // 아이콘 학습 기록은 캐릭터와 상관없이 하나
 const ALL_ACC = [...ACCESSORIES, ...NEW_ACCESSORIES];
 const SAME = "=";   // "바꿔 보기"에서 그대로
 

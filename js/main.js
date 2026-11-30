@@ -3,14 +3,16 @@
 //   입력칸 --readInputs()--> 스탯창 값·버프 --resolve()--> 실전 수치 --> 각 탭이 자기 결과를 그림
 
 import { $ } from "./ui/dom.js";
-import { DEFAULTS, loadState, snapshot, save, readSaved, saveTab, readTab, fillClassSkill } from "./ui/state.js";
+import { DEFAULTS, KEY as SPEC_KEY, loadState, snapshot, save, readSaved, saveTab, readTab, fillClassSkill } from "./ui/state.js";
 import { initInputs, readInputs } from "./ui/inputs.js";
 import { renderSummary } from "./ui/summary.js";
 import { initCompare, renderCompare } from "./ui/compare-view.js";
 import { renderCkb } from "./ui/ckb-view.js";
 import { initSocket, renderSocket, syncSocketControls } from "./ui/socket-view.js";
 import { initScreenshot, clearFilled } from "./ui/screenshot-view.js";
-import { initGear, renderGear, syncBuffItems, resyncBuffItems } from "./ui/gear-view.js";
+import { initGear, renderGear, syncBuffItems, resyncBuffItems, KEY as GEAR_KEY } from "./ui/gear-view.js";
+import { initChars, renderChars } from "./ui/chars.js";
+import { DATA_PATCH } from "./data/patch.js";
 import { resolve } from "./calc/stats.js";
 import { BUILD } from "./build.js";
 
@@ -54,6 +56,7 @@ function render() {
     if (tab === "socket") renderSocket(ctx);
   }
   fitSticky();
+  renderChars($("cls").value);
 
   const snap = snapshot();
   $("example-note").hidden = JSON.stringify(snap) !== defaultSnapshot;   // 예시 값 그대로일 때만 안내를 보여 준다
@@ -62,6 +65,8 @@ function render() {
 
 // ----- 시작 -----
 function start() {
+  $("data-patch").textContent = `데이터 기준: ${DATA_PATCH} 패치 · `;
+  initChars(SPEC_KEY, GEAR_KEY, DEFAULTS.cls);   // 캐릭터를 바꿀 때는 저장값을 갈아 끼우고 페이지를 다시 연다
   initInputs();
   loadState(DEFAULTS);
   defaultSnapshot = JSON.stringify(snapshot());

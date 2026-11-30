@@ -138,8 +138,15 @@ tr.best .bar { background: var(--bar-best); }
 .assume { margin: 12px 0 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; }
 .assume li + li { margin-top: 2px; }
 footer { color: var(--muted); font-size: 12px; margin-top: 22px; }
-.site-footer { margin-top: 28px; padding: 14px 0 4px; border-top: 1px solid var(--line); text-align: center; font-size: 13.5px; }   /* 페이지 맨 아래 문의 */
+.site-footer { margin-top: 28px; padding: 14px 0 4px; border-top: 1px solid var(--line); text-align: center; font-size: 13.5px; word-break: keep-all; }   /* 페이지 맨 아래 데이터 기준·문의 (좁은 화면에서 낱말 중간에 줄이 안 바뀌게) */
 .site-footer b { color: var(--fg); font-weight: 700; }
+
+/* 저장된 캐릭터 (맨 위 줄) */
+.chars { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: -6px 0 16px; font-size: 13px; }
+.chars label { color: var(--muted); font-size: 12.5px; }
+.chars select { width: auto; min-width: 0; max-width: 220px; }
+.chars button:disabled { cursor: not-allowed; }
+.chars[hidden] { display: none; }
 
 /* 악세 세팅 */
 .gear-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
