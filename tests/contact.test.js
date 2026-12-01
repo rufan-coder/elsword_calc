@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CONTACT_KEY, MAX_MINE, COOLDOWN_SEC, normalizeCode, readMine, writeMine, addMine, mergeReplies, unseenCount, markSeen, cooldownLeft } from "../js/ui/contact.js";
+import { CONTACT_KEY, MAX_MINE, COOLDOWN_SEC, MAX_SHOTS, SHOT_SIDE, SHOT_MAX_BYTES, normalizeCode, readMine, writeMine, addMine, mergeReplies, unseenCount, markSeen, cooldownLeft, fitSize } from "../js/ui/contact.js";
 
 const memStore = (init = {}) => {
   const m = new Map(Object.entries(init));
@@ -97,4 +97,21 @@ test("문의하기: Worker 는 알림에 단 답장 중 ✅·❌ 가 없는 것�
   assert.deepEqual(sent.replies.map(r => [r.id, r.code, r.text]), [["100", "AAAA-BBBB", "첫 답장"], ["120", "ZZZZ-2222", "없는 번호"], ["250", "AAAA-BBBB", "둘째 답장"]]);
   const reacts = calls.slice(2).map(c => decodeURIComponent(c.url.match(/messages\/(\d+\/reactions\/[^/]+)/)[1]));
   assert.deepEqual(reacts, ["100/reactions/✅", "250/reactions/✅", "120/reactions/❌"]);
+});
+
+test("문의하기: 사진은 긴 변을 1920px 로 줄이고 (작은 사진은 그대로), 장 수·크기는 받는 쪽과 맞춘다", () => {
+  assert.deepEqual(fitSize(3840, 2160), { w: 1920, h: 1080 });
+  assert.deepEqual(fitSize(1000, 5000), { w: 384, h: 1920 });
+  assert.deepEqual(fitSize(800, 600), { w: 800, h: 600 });
+  assert.equal(SHOT_SIDE, 1920);
+  const gs = readFileSync(new URL("../tools/contact-apps-script.gs", import.meta.url), "utf8");
+  const m = gs.match(/const MAX_SHOTS = (\d+), MAX_SHOT_BYTES = (\d+);/);
+  assert.ok(m, "받는 쪽에 MAX_SHOTS, MAX_SHOT_BYTES 가 있다");
+  assert.equal(+m[1], MAX_SHOTS);
+  assert.ok(+m[2] >= SHOT_MAX_BYTES, "사이트가 줄여 보내는 크기를 받는 쪽이 받아 준다");
+  assert.match(gs, /"image\/jpeg": "jpg"/, "사이트는 JPEG 로 보낸다");
+  const d = { list: [], lastSent: 0 };
+  addMine(d, { code: "AAAA-BBBB", body: "a", shots: 2 });
+  mergeReplies(d, [{ code: "AAAA-BBBB", reply: "", shots: 2 }]);
+  assert.equal(d.list[0].shots, 2);
 });

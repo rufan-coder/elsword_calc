@@ -4,11 +4,14 @@
 // 받는 쪽은 구글 시트에 붙인 Apps Script 웹 앱이다 (tools/contact-apps-script.gs, README "문의하기 설정").
 // 그 웹 앱 주소가 CONTACT_URL 이다. 주소가 비어 있으면 메뉴에서 문의하기를 숨긴다 (그래서 언제 올려도 안전하다).
 //
+// 사진은 3장까지 붙인다 (파일 고르기, Ctrl+V 붙여넣기, 끌어다 놓기). 긴 변을 SHOT_SIDE 로 줄인 JPEG 로 보내고,
+// 받는 쪽은 디스코드 알림에만 붙인다 (시트에는 장 수만 적는다).
+//
 // 보낸 문의의 번호는 이 브라우저에만 저장한다. 번호를 아는 사람만 그 문의와 답장을 볼 수 있고,
 // 다른 기기에서는 번호를 넣어 찾는다. 캐릭터 저장과는 상관없이 하나다.
 //
-//   보내기   POST CONTACT_URL  { body, discord, version, website }  -> { ok, code } | { ok: false, error }
-//   답장 보기 GET  CONTACT_URL?codes=A,B                              -> { ok, items: [{ code, at, body, reply, repliedAt }] }
+//   보내기   POST CONTACT_URL  { body, discord, version, website, shots: [{ type, data(base64) }] }  -> { ok, code } | { ok: false, error }
+//   답장 보기 GET  CONTACT_URL?codes=A,B  -> { ok, items: [{ code, at, body, reply, repliedAt, shots }] }
 // POST 는 text/plain 으로 보내서 브라우저가 따로 허락을 묻지 않게 한다 (Apps Script 웹 앱이 받는 방식).
 //
 // 위쪽 순수 함수는 저장소(store: getItem / setItem)를 받아서 Node 에서도 테스트한다.
@@ -24,6 +27,9 @@ export const MIN_BODY = 5, MAX_BODY = 1000, MAX_ID = 40;
 export const COOLDOWN_SEC = 60;   // 한 브라우저에서 다시 보내기까지
 export const MAX_MINE = 20;       // "내 문의"에 남겨 두는 개수
 export const CODE_RE = /^[A-Z2-9]{4}-[A-Z2-9]{4}$/;
+export const MAX_SHOTS = 3;              // 문의 하나에 붙이는 사진 (받는 쪽 MAX_SHOTS 와 같다)
+export const SHOT_SIDE = 1920;           // 사진의 긴 변을 이만큼으로 줄여서 보낸다
+export const SHOT_MAX_BYTES = 2000000;   // 줄인 뒤 한 장이 이보다 크면 더 줄인다 (받는 쪽은 MAX_SHOT_BYTES 까지 받는다)
 
 export const contactEnabled = () => !!CONTACT_URL;
 
@@ -53,6 +59,12 @@ export function addMine(d, item) {
   return d;
 }
 
+/** 긴 변이 max 를 넘으면 비율을 지켜 줄인 크기 */
+export function fitSize(w, h, max = SHOT_SIDE) {
+  const k = Math.min(1, max / Math.max(w, h));
+  return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) };
+}
+
 /** 서버에서 받은 문의·답장을 "내 문의"에 반영한다 (모르는 번호는 넣지 않는다) */
 export function mergeReplies(d, items) {
   for (const it of items || []) {
@@ -60,6 +72,7 @@ export function mergeReplies(d, items) {
     if (!x) continue;
     if (it.body) x.body = it.body;
     if (it.at) x.at = it.at;
+    if (it.shots) x.shots = it.shots;
     x.reply = it.reply || "";
     x.repliedAt = it.reply ? (it.repliedAt || x.repliedAt || "") : null;
   }
@@ -79,19 +92,21 @@ export const cooldownLeft = (d, now = Date.now()) => Math.max(0, Math.ceil((d.la
 
 // ----- 서버 -----
 
-async function call(url, opts = {}) {
-  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
+async function call(url, opts = {}, ms = 15000) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
   try {
     const res = await fetch(url, { ...opts, signal: ctl.signal });
     return await res.json();
   } finally { clearTimeout(t); }
 }
-const sendInquiry = data => call(CONTACT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(data) });
+const sendInquiry = data => call(CONTACT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(data) },
+  data.shots && data.shots.length ? 60000 : 15000);   // 사진이 있으면 올리는 데 더 걸린다
 const fetchReplies = codes => call(`${CONTACT_URL}?codes=${encodeURIComponent(codes.join(","))}`);
 
 // ----- 화면 -----
 
 let store = null, mine = { list: [], lastSent: 0 }, tickTimer = null, lastFetch = 0;
+let shots = [];   // 붙인 사진 [{ blob, url }] (보내면 비운다)
 const save = () => { try { writeMine(store, mine); } catch (e) { /* 저장이 막힌 환경 */ } };
 const link = () => document.querySelector('.menu a[data-page="contact"]');
 
@@ -120,7 +135,7 @@ function renderList() {
     const reply = x.reply
       ? `<div class="contact-reply${isUnseen(x) ? " new" : ""}"><span class="who">루판의 답장${x.repliedAt ? ` · ${esc(dateText(x.repliedAt))}` : ""}</span><p>${esc(x.reply)}</p></div>`
       : `<div class="contact-wait">답장을 기다리고 있어요.</div>`;
-    return `<li class="contact-item"><div class="meta"><b>${esc(x.code)}</b>${x.at ? ` · ${esc(dateText(x.at))}` : ""}</div>` +
+    return `<li class="contact-item"><div class="meta"><b>${esc(x.code)}</b>${x.at ? ` · ${esc(dateText(x.at))}` : ""}${x.shots ? ` · 사진 ${+x.shots}장` : ""}</div>` +
       `<p class="q">${esc(x.body || "(내용을 불러오지 못했어요)")}</p>${reply}</li>`;
   }).join("");
 }
@@ -143,20 +158,90 @@ async function refresh(force = false) {
   updateDot();
 }
 
+// ----- 사진 -----
+
+function loadImage(file) {
+  return new Promise((ok, no) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { URL.revokeObjectURL(url); ok(im); };
+    im.onerror = () => { URL.revokeObjectURL(url); no(new Error("사진을 읽지 못했어요")); };
+    im.src = url;
+  });
+}
+
+/** 긴 변을 SHOT_SIDE 로 줄인 JPEG. 그래도 크면 더 줄인다 (투명한 곳은 흰색) */
+async function shrink(file) {
+  const im = await loadImage(file);
+  let side = SHOT_SIDE, q = 0.9, blob = null;
+  for (let i = 0; i < 4; i++) {
+    const { w, h } = fitSize(im.naturalWidth, im.naturalHeight, side), c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const g = c.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(im, 0, 0, w, h);
+    blob = await new Promise(ok => c.toBlob(ok, "image/jpeg", q));
+    if (blob && blob.size <= SHOT_MAX_BYTES) return blob;
+    side = Math.round(side * 0.75); q = 0.8;
+  }
+  throw new Error("사진이 너무 커요");
+}
+
+const toBase64 = blob => new Promise((ok, no) => {
+  const r = new FileReader();
+  r.onload = () => ok(String(r.result).split(",")[1] || "");
+  r.onerror = () => no(r.error);
+  r.readAsDataURL(blob);
+});
+
+function renderShots() {
+  const ul = $("contact-shots"), full = shots.length >= MAX_SHOTS;
+  ul.innerHTML = shots.map((s, i) => `<li><img src="${s.url}" alt="붙인 사진 ${i + 1}"><button type="button" data-i="${i}" aria-label="사진 ${i + 1} 빼기" title="빼기">✕</button></li>`).join("");
+  ul.hidden = !shots.length;
+  $("contact-shot-file").disabled = full;
+  $("contact-shot-pick").classList.toggle("off", full);
+  $("contact-shot-count").textContent = `${shots.length} / ${MAX_SHOTS}`;
+}
+
+function clearShots() {
+  for (const s of shots) URL.revokeObjectURL(s.url);
+  shots = [];
+  renderShots();
+}
+
+/** 파일·붙여넣기·끌어다 놓기로 받은 사진을 붙인다 (MAX_SHOTS 장까지) */
+async function addShots(files) {
+  const imgs = [...(files || [])].filter(f => f && /^image\//.test(f.type));
+  if (!imgs.length) return;
+  let over = 0, bad = 0;
+  for (const f of imgs) {
+    if (shots.length >= MAX_SHOTS) { over++; continue; }
+    try {
+      const blob = await shrink(f);
+      if (shots.length >= MAX_SHOTS) { over++; continue; }   // 줄이는 동안 다른 사진이 먼저 들어왔다
+      shots.push({ blob, url: URL.createObjectURL(blob) });
+    } catch (err) { bad++; }
+  }
+  renderShots();
+  if (bad) status("읽지 못한 사진이 있어요. 다른 사진으로 해 주세요.", "err");
+  else if (over) status(`사진은 ${MAX_SHOTS}장까지 붙일 수 있어요.`, "err");
+}
+
 async function onSubmit(e) {
   e.preventDefault();
   if (cooldownLeft(mine) > 0) return;
   const body = $("contact-body").value.trim(), discord = $("contact-discord").value.trim().slice(0, MAX_ID);
   if (body.length < MIN_BODY) { status(`문의 내용을 ${MIN_BODY}자 이상 적어 주세요.`, "err"); $("contact-body").focus(); return; }
   const b = $("contact-send");
-  b.disabled = true; b.textContent = "보내는 중…";
+  b.disabled = true; b.textContent = shots.length ? "사진과 같이 보내는 중…" : "보내는 중…";
   try {
-    const r = await sendInquiry({ body: body.slice(0, MAX_BODY), discord, version: BUILD, website: $("contact-website").value });
+    const n = shots.length, data = await Promise.all(shots.map(s => toBase64(s.blob)));
+    const r = await sendInquiry({ body: body.slice(0, MAX_BODY), discord, version: BUILD, website: $("contact-website").value,
+      shots: data.map(d => ({ type: "image/jpeg", data: d })) });
     if (!r || !r.ok || !CODE_RE.test(r.code)) throw new Error((r && r.error) || "답을 받지 못했어요");
-    addMine(mine, { code: r.code, at: new Date().toISOString(), body: body.slice(0, MAX_BODY) });
+    addMine(mine, { code: r.code, at: new Date().toISOString(), body: body.slice(0, MAX_BODY), shots: n });
     mine.lastSent = Date.now();
     save();
     $("contact-body").value = ""; $("contact-body").dispatchEvent(new Event("input"));
+    clearShots();
     status(`보냈어요! 문의 번호는 ${r.code}예요. 답장은 오른쪽 "내 문의"에서 볼 수 있어요. 다른 기기에서 보려면 번호를 적어 두세요.`, "ok");
     renderList();
   } catch (err) {
@@ -196,6 +281,32 @@ export function initContact() {
   $("contact-form").addEventListener("submit", onSubmit);
   $("contact-find").addEventListener("submit", onFind);
   $("contact-refresh").addEventListener("click", () => refresh(true));
+  $("contact-shot-file").addEventListener("change", e => { addShots(e.target.files); e.target.value = ""; });
+  $("contact-shots").addEventListener("click", e => {
+    const b = e.target.closest("button[data-i]");
+    if (!b) return;
+    const [s] = shots.splice(+b.dataset.i, 1);
+    if (s) URL.revokeObjectURL(s.url);
+    renderShots();
+  });
+  // Ctrl+V: 문의하기 화면에서 사진을 붙여넣으면 붙인다 (글자도 같이 있으면 글자는 그대로 붙여넣는다)
+  document.addEventListener("paste", e => {
+    if (document.body.dataset.page !== "contact" || !e.clipboardData) return;
+    const files = [...e.clipboardData.files].filter(f => /^image\//.test(f.type));
+    if (!files.length) return;
+    if (!e.clipboardData.getData("text/plain")) e.preventDefault();
+    addShots(files);
+  });
+  const form = $("contact-form");
+  form.addEventListener("dragover", e => { if (e.dataTransfer && [...e.dataTransfer.types].includes("Files")) { e.preventDefault(); form.classList.add("drag"); } });
+  form.addEventListener("dragleave", e => { if (!form.contains(e.relatedTarget)) form.classList.remove("drag"); });
+  form.addEventListener("drop", e => {
+    form.classList.remove("drag");
+    if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+    e.preventDefault();
+    addShots(e.dataTransfer.files);
+  });
+  renderShots();
   tick();
   renderList();
   updateDot();

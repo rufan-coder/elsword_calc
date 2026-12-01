@@ -3,6 +3,7 @@
 //
 // 하는 일
 //   - 사이트에서 보낸 문의를 "문의" 시트에 한 줄씩 쌓고, 디스코드 채널로 알림을 보낸다.
+//   - 문의에 붙은 사진(3장까지)은 디스코드 알림에만 붙이고, 시트에는 장 수만 적는다 (드라이브에는 저장하지 않는다).
 //   - 시트의 "답장" 칸에 적은 답을, 문의 번호를 아는 사람에게만 돌려준다 (사이트의 "내 문의").
 //   - 답장 칸을 고치면 "답장 시각"을 저절로 적는다.
 //   - 디스코드 알림 메시지에 "답장"으로 쓴 글을 Cloudflare Worker 가 받아 오면 시트의 답장 칸에 넣는다 (아래 5~10).
@@ -31,12 +32,14 @@
 // 도배 막기: 한 사람이 1분에 한 번(사이트 쪽), 전체로는 10분에 20건까지(여기). 너무 심하면 배포를 "보관처리"하면 바로 멈춘다.
 
 const SHEET_NAME = "문의";
-const HEAD = ["시각", "문의 번호", "내용", "디코 아이디", "버전", "답장", "답장 시각"];
-const COL = { at: 1, code: 2, body: 3, discord: 4, version: 5, reply: 6, repliedAt: 7 };
+const HEAD = ["시각", "문의 번호", "내용", "디코 아이디", "버전", "답장", "답장 시각", "사진"];
+const COL = { at: 1, code: 2, body: 3, discord: 4, version: 5, reply: 6, repliedAt: 7, shots: 8 };
 const MIN_BODY = 5, MAX_BODY = 1000, MAX_ID = 40;
 const LIMIT = 20, WINDOW_SEC = 600;   // 전체 10분에 20건
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   // 헷갈리는 0·O·1·I 는 뺐다
 const CODE_RE = /^[A-Z2-9]{4}-[A-Z2-9]{4}$/;
+const MAX_SHOTS = 3, MAX_SHOT_BYTES = 3000000;   // 사진 장 수, 한 장 크기 (사이트는 2MB 아래로 줄여 보낸다)
+const SHOT_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
 function sheet_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -48,6 +51,7 @@ function sheet_() {
     sh.setColumnWidth(COL.body, 420);
     sh.setColumnWidth(COL.reply, 420);
   }
+  if (sh.getRange(1, COL.shots).getValue() === "") sh.getRange(1, COL.shots).setValue(HEAD[COL.shots - 1]);   // 사진 칸이 생기기 전에 만든 시트
   return sh;
 }
 
@@ -62,6 +66,20 @@ function newCode_() {
   return s.slice(0, 4) + "-" + s.slice(4);
 }
 
+/** 사이트가 보낸 사진들 -> 디스코드에 올릴 파일. 모르는 형식·너무 큰 것·깨진 것은 뺀다 */
+function shots_(list) {
+  const out = [];
+  for (const s of (Array.isArray(list) ? list : []).slice(0, MAX_SHOTS)) {
+    const ext = s && SHOT_TYPES[s.type];
+    if (!ext || typeof s.data !== "string" || s.data.length > Math.ceil(MAX_SHOT_BYTES / 3) * 4) continue;
+    try {
+      const bytes = Utilities.base64Decode(s.data);
+      if (bytes.length && bytes.length <= MAX_SHOT_BYTES) out.push(Utilities.newBlob(bytes, s.type, `photo${out.length + 1}.${ext}`));
+    } catch (err) { /* 깨진 사진 */ }
+  }
+  return out;
+}
+
 /** 문의 받기 */
 function doPost(e) {
   let d;
@@ -72,6 +90,7 @@ function doPost(e) {
   const discord = String(d.discord || "").trim().slice(0, MAX_ID);
   const version = String(d.version || "").slice(0, 20);
   if (body.length < MIN_BODY) return json_({ ok: false, error: `문의 내용을 ${MIN_BODY}자 이상 적어 주세요.` });
+  const shots = shots_(d.shots);
 
   const cache = CacheService.getScriptCache(), n = Number(cache.get("count") || 0);
   if (n >= LIMIT) return json_({ ok: false, error: "지금 문의가 많아요. 잠시 뒤에 다시 보내 주세요." });
@@ -83,10 +102,10 @@ function doPost(e) {
   try {
     const sh = sheet_(), used = new Set(sh.getRange(1, COL.code, sh.getLastRow(), 1).getValues().map(r => String(r[0])));
     do { code = newCode_(); } while (used.has(code));
-    sh.appendRow([new Date(), code, cell_(body), cell_(discord), cell_(version), "", ""]);
+    sh.appendRow([new Date(), code, cell_(body), cell_(discord), cell_(version), "", "", shots.length || ""]);
   } finally { lock.releaseLock(); }
 
-  notify_(code, body, discord, version);
+  notify_(code, body, discord, version, shots);
   return json_({ ok: true, code });
 }
 
@@ -102,6 +121,7 @@ function doGet(e) {
     body: String(r[COL.body - 1]),
     reply: String(r[COL.reply - 1] || ""),
     repliedAt: iso_(r[COL.repliedAt - 1]),
+    shots: Number(r[COL.shots - 1]) || 0,
   }));
   return json_({ ok: true, items });
 }
@@ -113,8 +133,9 @@ function onEdit(e) {
   r.getSheet().getRange(r.getRow(), COL.repliedAt).setValue(r.getValue() ? new Date() : "");
 }
 
-/** 디스코드 채널로 알림 (스크립트 속성 DISCORD_WEBHOOK 이 있을 때만) */
-function notify_(code, body, discord, version) {
+/** 디스코드 채널로 알림 (스크립트 속성 DISCORD_WEBHOOK 이 있을 때만). 사진이 있으면 파일로 같이 올린다 */
+function notify_(code, body, discord, version, shots) {
+  shots = shots || [];
   const url = PropertiesService.getScriptProperties().getProperty("DISCORD_WEBHOOK");
   if (!url) return;
   const payload = {
@@ -128,12 +149,19 @@ function notify_(code, body, discord, version) {
       fields: [
         { name: "디코 아이디", value: discord || "(안 적음)", inline: true },
         { name: "버전", value: version || "-", inline: true },
-      ],
+      ].concat(shots.length ? [{ name: "사진", value: shots.length + "장", inline: true }] : []),
       timestamp: new Date().toISOString(),
       footer: { text: "이 메시지에 답장으로 쓰면 몇 분 안에 문의한 사람에게 보여요" },
     }],
   };
   try {
+    if (shots.length) {   // payload 가 객체면 UrlFetchApp 이 multipart 로 보낸다 (files[0], files[1], ...)
+      const form = { payload_json: JSON.stringify(payload) };
+      shots.forEach((b, i) => { form[`files[${i}]`] = b; });
+      const res = UrlFetchApp.fetch(url, { method: "post", payload: form, muteHttpExceptions: true });
+      if (res.getResponseCode() < 300) return;
+      payload.embeds[0].fields[payload.embeds[0].fields.length - 1].value = shots.length + "장 (디스코드에 올리지 못했어요)";
+    }
     UrlFetchApp.fetch(url, { method: "post", contentType: "application/json", payload: JSON.stringify(payload), muteHttpExceptions: true });
   } catch (err) { /* 알림이 실패해도 문의는 시트에 남아 있다 */ }
 }
