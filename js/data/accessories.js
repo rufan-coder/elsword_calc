@@ -408,3 +408,60 @@ export const SPIRIT_STONES = {
   atk: { patk_pct: 0.02, matk_pct: 0.02 },   // 물마 2%
   polar: { polar: 0.02 },                     // 양극화(타피) 2%
 };
+
+// ----- 곧 나올 아바타 (공지에 이름·부위만 나온 것) -----
+// 수치가 나오면 null 을 채운다. 값 적는 법은 위와 같다 (0.02 = 2%, 물마공은 그대로 50 처럼).
+// 묶음(레어 아바타 / 무기 아바타·아바타 악세)마다 null 이 하나도 없어야 목록·계산에 들어간다. 그 전에는 화면에 나오지 않는다.
+// 다 채워서 들어간 뒤에는 그대로 둬도 되고, 위 목록들로 옮기고 여기서 지워도 된다.
+
+/**
+ * name   : 세트 이름. 무기 아바타는 "<name> 무기", 무악 세트는 "<name> 무악"이 된다
+ * armor  : 레어 아바타. hair·top·bottom·gloves·shoes = 부위 능력치, set = 세트 효과 { 2: {...}, 4: {...}, 5: {...} }
+ * avatar : weapon = 무기 아바타 능력치, items = 아바타 악세(가열기) { slot, name: 게임 이름("세트 : 아이템"), stats }, set = 무악 세트 효과 { 2: {...}, 3: {...} }
+ */
+export const UPCOMING = [
+  {
+    name: "아르티피스 프레스토",   // 2026-12-03 업데이트 (레어 아바타 + 하의·팔·얼굴(하)·목걸이 아바타 악세)
+    armor: { hair: null, top: null, bottom: null, gloves: null, shoes: null, set: null },
+    avatar: {
+      weapon: null,
+      items: [
+        { slot: "bottom", name: null, stats: null },     // 하의
+        { slot: "arm", name: null, stats: null },        // 팔
+        { slot: "face_low", name: null, stats: null },   // 얼굴(하)
+        { slot: "neck", name: null, stats: null },       // 목걸이
+      ],
+      set: null,
+    },
+  },
+];
+
+/** null 이 하나도 없는가 (속까지) */
+const filled = v => v != null && (typeof v !== "object" || Object.values(v).every(filled));
+
+/**
+ * 다 채운 묶음을 목록(to: { ACCESSORIES, WEAPON_AVATARS, ARMOR_AVATARS, SETS })에 넣는다. 넣은 세트 이름들을 돌려준다.
+ * 덜 채운 묶음은 넣지 않는다.
+ */
+export function addUpcoming(list, to) {
+  const added = [];
+  for (const u of list) {
+    if (filled(u.armor)) {
+      const { set, ...parts } = u.armor;
+      to.ARMOR_AVATARS[u.name] = parts;
+      to.SETS[u.name] = { kind: "armor", stages: set };
+      added.push(u.name);
+    }
+    if (filled(u.avatar)) {
+      const setName = `${u.name} 무악`;
+      for (const it of u.avatar.items) to.ACCESSORIES.push({ name: it.name, slot: it.slot, layer: "avatar", set: setName, stats: it.stats });
+      to.WEAPON_AVATARS.push({ name: `${u.name} 무기`, set: setName, stats: u.avatar.weapon });
+      to.SETS[setName] = { kind: "avatar", stages: u.avatar.set };
+      added.push(setName);
+    }
+  }
+  return added;
+}
+
+/** 지금 목록에 들어간 곧 나올 세트 (레어 아바타는 "<name>", 무악은 "<name> 무악") */
+export const UPCOMING_ADDED = addUpcoming(UPCOMING, { ACCESSORIES, WEAPON_AVATARS, ARMOR_AVATARS, SETS });

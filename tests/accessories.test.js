@@ -1,15 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ACC_SLOTS, ACC_LAYERS, ACCESSORIES, WEAPON_AVATARS, ARMOR_AVATARS, OUTFITS, SETS, ATMA, OPTIMIZE_SKIP_SETS } from "../js/data/accessories.js";
+import { ACC_SLOTS, ACC_LAYERS, ACCESSORIES, WEAPON_AVATARS, ARMOR_AVATARS, OUTFITS, SETS, ATMA, OPTIMIZE_SKIP_SETS, UPCOMING, UPCOMING_ADDED, addUpcoming } from "../js/data/accessories.js";
 
 const KEYS = new Set(["crit", "maxi", "crit_dmg", "patk_pct", "matk_pct", "boss", "polar", "all_skill", "cho", "gang", "hp_over", "hp_under", "hp100",
   "add", "adapt", "cdr_all", "cd_mult", "final", "patk", "matk", "aspd", "extra_dmg", "pdef_ign", "mdef_ign", "tough", "active"]);
 const find = name => ACCESSORIES.find(a => a.name === name);
 
 test("악세 데이터: 시트에서 옮긴 개수 (거의 안 쓰는 10개는 뺐다)", () => {
-  assert.equal(ACCESSORIES.length, 153);
-  assert.equal(WEAPON_AVATARS.length, 23);
-  assert.equal(Object.keys(ARMOR_AVATARS).length, 23);
+  // 곧 나올 아바타(UPCOMING)는 수치를 다 채우면 그만큼 늘어난다
+  const avatarIn = UPCOMING.filter(u => UPCOMING_ADDED.includes(`${u.name} 무악`)), armorIn = UPCOMING.filter(u => UPCOMING_ADDED.includes(u.name));
+  assert.equal(ACCESSORIES.length, 153 + avatarIn.reduce((n, u) => n + u.avatar.items.length, 0));
+  assert.equal(WEAPON_AVATARS.length, 23 + avatarIn.length);
+  assert.equal(Object.keys(ARMOR_AVATARS).length, 23 + armorIn.length);
   assert.equal(OUTFITS.length, 7);
 });
 
@@ -61,4 +63,50 @@ test("레어 아바타: 나무위키와 다른 값은 시트(해외 자료로 �
   assert.equal(OPTIMIZE_SKIP_SETS.size, 26);   // 레어 아바타 13종 + 같은 이름의 무악 13종
   for (const n of OPTIMIZE_SKIP_SETS) assert.ok(SETS[n], n);
   assert.ok(!OPTIMIZE_SKIP_SETS.has("심연의 존재") && OPTIMIZE_SKIP_SETS.has("엠파이어 레인 무악"));
+});
+
+// 곧 나올 아바타: 수치가 나오기 전에는 화면·계산에 넣지 않고, 다 채우면 위 목록들에 들어간다
+const sample = u => ({
+  name: u.name,
+  armor: { hair: { patk: 50, matk: 50, crit: 0.04 }, top: { patk: 50, matk: 50, maxi: 0.04 }, bottom: { patk: 50, matk: 50, crit: 0.04 }, gloves: { patk: 50, matk: 50, maxi: 0.04 }, shoes: { patk: 50, matk: 50, crit: 0.04 },
+    set: { 2: { crit: 0.05 }, 4: { polar: 0.05 }, 5: { hp100: 0.1 } } },
+  avatar: { weapon: { patk: 200, matk: 200, hp100: 0.05 }, items: u.avatar.items.map((it, i) => ({ ...it, name: `${u.name} : 시험 ${i}`, stats: { patk: 30, matk: 30, polar: 0.02 } })),
+    set: { 2: { add: 0.05 }, 3: { all_skill: 0.05 } } },
+});
+const empty = () => ({ ACCESSORIES: [], WEAPON_AVATARS: [], ARMOR_AVATARS: {}, SETS: {} });
+
+test("곧 나올 아바타: 부위가 계산기 칸과 맞고, 덜 채운 세트는 목록에 없다", () => {
+  const slots = new Set(ACC_SLOTS.map(s => s.key));
+  for (const u of UPCOMING) {
+    assert.deepEqual(Object.keys(u.armor), ["hair", "top", "bottom", "gloves", "shoes", "set"], u.name);
+    for (const it of u.avatar.items) assert.ok(slots.has(it.slot), it.slot);
+    assert.equal(new Set(u.avatar.items.map(it => it.slot)).size, u.avatar.items.length, "같은 부위가 두 번");
+    if (!UPCOMING_ADDED.includes(u.name)) assert.ok(!ARMOR_AVATARS[u.name] && !SETS[u.name], u.name);
+    if (!UPCOMING_ADDED.includes(`${u.name} 무악`)) {
+      assert.ok(!SETS[`${u.name} 무악`] && !WEAPON_AVATARS.some(w => w.name === `${u.name} 무기`), u.name);
+      assert.ok(!ACCESSORIES.some(a => a.set === `${u.name} 무악`), u.name);
+    }
+  }
+  const art = UPCOMING.find(u => u.name === "아르티피스 프레스토");
+  assert.deepEqual(art.avatar.items.map(it => it.slot), ["bottom", "arm", "face_low", "neck"]);   // 공지: 하의·팔·얼굴(하)·목걸이
+});
+
+test("곧 나올 아바타: 다 채우면 레어 아바타·무기 아바타·아바타 악세·세트가 들어가고, 하나라도 비면 그 묶음은 안 들어간다", () => {
+  const u = sample(UPCOMING[0]);
+  const to = empty();
+  assert.deepEqual(addUpcoming([u], to), [u.name, `${u.name} 무악`]);
+  assert.deepEqual(to.ARMOR_AVATARS[u.name].shoes, { patk: 50, matk: 50, crit: 0.04 });
+  assert.equal(to.SETS[u.name].kind, "armor");
+  assert.deepEqual(to.SETS[`${u.name} 무악`], { kind: "avatar", stages: { 2: { add: 0.05 }, 3: { all_skill: 0.05 } } });
+  assert.deepEqual(to.WEAPON_AVATARS, [{ name: `${u.name} 무기`, set: `${u.name} 무악`, stats: { patk: 200, matk: 200, hp100: 0.05 } }]);
+  assert.deepEqual(to.ACCESSORIES.map(a => [a.slot, a.layer, a.set]), u.avatar.items.map(it => [it.slot, "avatar", `${u.name} 무악`]));
+
+  // 신발 하나, 아이템 이름 하나만 비어도 그 묶음은 안 들어간다
+  const part = sample(UPCOMING[0]); part.armor.shoes = null; part.avatar.items[2].name = null;
+  const to2 = empty();
+  assert.deepEqual(addUpcoming([part], to2), []);
+  assert.deepEqual(to2, empty());
+  // 레어 아바타만 다 채워도 그것만 들어간다
+  const armorOnly = sample(UPCOMING[0]); armorOnly.avatar.set = null;
+  assert.deepEqual(addUpcoming([armorOnly], empty()), [u.name]);
 });

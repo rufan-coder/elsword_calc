@@ -475,6 +475,29 @@ export const PASSIVE_SOURCES = {
   },
 };
 
+// ----- 곧 나올 전직 (이름만 나온 것) -----
+// 패시브가 나오면 null 을 채운다. row 는 위 TABLE 한 줄과 같은 순서·단위(%)이고, sources 는 PASSIVE_SOURCES 와 같은 메모다.
+// row 에 null 이 하나라도 있으면 전직 목록에 나오지 않는다. 다 채우면 TABLE 맨 끝에 있는 것처럼 동작한다 (그 뒤 TABLE 로 옮겨도 된다).
+//   type: "물리" | "마법",  tier: 공격력 티어 (1 | 2),  패시브가 없는 칸은 0
+//   hp  : HP 구간 패시브가 없으면 [1, 1] 그대로
+//   CLASS_NOTES·CLASS_EXTRA·SKILL_DAMAGE_PASSIVE 가 필요한 전직이면 위에 이름으로 더한다
+// 키림 (2026-12 신규 캐릭터): 지금은 1라인만 나왔다. 2~4라인은 나오면 같은 모양으로 아래에 더한다.
+export const UPCOMING_CLASSES = [
+  {
+    char: "키림", line: 1,
+    row: ["엑시투스", null, null, [null, null, null], [null, null, null], [null, null, null], null, [1, 1]],
+    sources: { crit: "", crit_dmg: "", maxi: "", boss: "" },
+  },
+];
+
+/** 다 채운 곧 나올 전직 (row 에 null 이 없는 것) */
+export function readyClasses(list) {
+  const known = v => v != null && (!Array.isArray(v) || v.every(known));
+  return list.filter(u => known(u.row));
+}
+const READY = readyClasses(UPCOMING_CLASSES);
+for (const u of READY) PASSIVE_SOURCES[u.row[0]] = Object.fromEntries(Object.entries(u.sources).filter(([, v]) => v));
+
 const pct = x => x / 100;
 
 function toClass([name, type, tier, crit, critDmg, maxi, boss, hp]) {
@@ -495,7 +518,7 @@ function toClass([name, type, tier, crit, critDmg, maxi, boss, hp]) {
 }
 
 /** 전직 이름 -> 패시브 정보. 수치는 모두 비율(0.15 = 15%)로 바꿔 둔다. */
-export const CLASS = Object.fromEntries(TABLE.map(row => [row[0], toClass(row)]));
+export const CLASS = Object.fromEntries([...TABLE, ...READY.map(u => u.row)].map(row => [row[0], toClass(row)]));
 
 /** 선택 스킬을 고른 전직 패시브. 고를 스킬이 없거나 모르는 선택지면 기본값(체인지)을 쓴다 */
 export function withClassSkill(name, choice) {
