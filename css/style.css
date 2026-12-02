@@ -297,4 +297,6 @@ body[data-page="contact"] .chars { display: none; }   /* 캐릭터와 상관없�
 .contact-shots li { position: relative; }
 .contact-shots img { display: block; width: 96px; height: 72px; object-fit: cover; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); }
 .contact-shots button { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; padding: 0; border-radius: 50%; font-size: 11px; line-height: 1; background: var(--panel); }
+.contact-human { margin-top: 12px; }
+.contact-human:empty { display: none; }   /* 사람 확인(Turnstile)을 쓰지 않을 때 */
 #contact-form.drag { outline: 2px dashed var(--accent); outline-offset: 6px; border-radius: 6px; }

@@ -1,6 +1,7 @@
 // 테스트에서 같이 쓰는 기준 캐릭터와 버프 세팅.
 // 기대값은 실투력 계산 시트의 화면 값에서 가져왔다 (README의 "검증" 참고).
 
+import { readFileSync } from "node:fs";
 import { CLASS } from "../js/data/classes.js";
 import { ENCOURAGE } from "../js/data/buffs.js";
 
@@ -31,3 +32,6 @@ export const PICARO = {
   win: { crit: 0.83, crit_dmg: 1.994, maxi: 0.651, A: 124172, A_max: 169072, W: 44020, boss: 1.90, gang: 0.995, cho: 1.295, share_gang: 5, share_cho: 95 },
   setup: { town_crit: 0.05, town_maxi: 0.05, crit_mults: [0.13, 0.08], maxi_mults: [0.13, 0.08], cd_base_mults: [0.10, 0.0106], guild_boss: 0.025, enc_uptime: ENC_UPTIME },
 };
+
+/** 저장소의 파일을 글자로 읽는다 (path 는 저장소 맨 위 기준). 윈도우의 git 은 줄바꿈을 CRLF로 꺼내므로 LF로 맞춰서, 줄 단위 검사가 어느 컴퓨터에서나 같게 한다 */
+export const readText = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");

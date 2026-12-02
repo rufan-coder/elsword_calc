@@ -18,6 +18,9 @@
 //        DISCORD_CHANNEL_ID  알림 채널 ID
 //        RELAY_KEY           Apps Script 에서 makeRelayKey 를 실행해 나온 키
 //        CONTACT_URL         Apps Script 웹 앱 주소 (https://script.google.com/macros/s/.../exec)
+//        OWNER_ID            (권장) 답장을 받을 사람의 디스코드 사용자 ID. 넣으면 이 사람의 답장만 사이트로 넘긴다.
+//                            비워 두면 채널의 봇이 아닌 누구의 답장이든 넘긴다 (서버에 다른 사람이 있으면 그 사람 답장도 "루판의 답장"이 된다)
+//                            디스코드 개발자 모드에서 내 이름 우클릭 → "사용자 ID 복사"
 //   4. [설정] → 트리거 → Cron 트리거 추가 → "* * * * *" (1분마다).
 //   무료 플랜으로 충분하다 (하루 1,440번 실행, 한 번에 요청 2~3개).
 
@@ -46,11 +49,12 @@ const discord = (env, path, init = {}) => fetch(API + path, {
   headers: { Authorization: "Bot " + env.DISCORD_BOT_TOKEN, "User-Agent": UA, ...(init.headers || {}) },
 });
 
-/** 디스코드 메시지들(최신 것부터) 중 알림에 단, 아직 ✅·❌ 를 달지 않은 답장. 오래된 것부터 돌려준다 */
-function pick(msgs) {
+/** 디스코드 메시지들(최신 것부터) 중 알림에 단, 아직 ✅·❌ 를 달지 않은 답장. owner 가 있으면 그 사람이 쓴 것만. 오래된 것부터 돌려준다 */
+function pick(msgs, owner) {
   const out = [];
   for (const m of Array.isArray(msgs) ? msgs : []) {
     if (!m || m.webhook_id || (m.author && m.author.bot)) continue;   // 알림 자신, 봇
+    if (owner && !(m.author && String(m.author.id) === String(owner).trim())) continue;   // 다른 사람의 답장은 넘기지 않는다
     if ((m.reactions || []).some(r => r.me && r.emoji && (r.emoji.name === OK || r.emoji.name === BAD))) continue;
     const ref = m.referenced_message, title = ref && ref.embeds && ref.embeds[0] && ref.embeds[0].title;
     const hit = title && TITLE_RE.exec(String(title));
@@ -65,7 +69,7 @@ async function run(env) {
 
   const res = await discord(env, `/channels/${env.DISCORD_CHANNEL_ID}/messages?limit=50`);
   if (!res.ok) return { ok: false, error: `디스코드 메시지를 읽지 못했어요: ${res.status} ${(await res.text()).slice(0, 200)}` };
-  const replies = pick(await res.json());
+  const replies = pick(await res.json(), env.OWNER_ID);
   if (!replies.length) return { ok: true, replies: 0 };
 
   const r = await fetch(env.CONTACT_URL, {

@@ -115,8 +115,9 @@ let store = null, data = null, keys = null, fallbackCls = "", shown = "", labels
 /**
  * 오른쪽 위 캐릭터 버튼 줄을 연다. 저장이 막힌 환경(시크릿 창 일부 등)이면 줄을 숨긴 채로 둔다.
  * specKey, gearKey: 스펙 계산·악세 세팅이 쓰는 저장 키, defaultCls: 예시 값의 전직
+ * mine(key): 이 탭이 지금 그 키에 저장할 글 (다른 탭이 쓴 값이 이 탭과 같은지 볼 때 쓴다)
  */
-export function initChars(specKey, gearKey, defaultCls) {
+export function initChars(specKey, gearKey, defaultCls, mine) {
   try {
     store = window.localStorage;
     data = readChars(store);
@@ -142,47 +143,62 @@ export function initChars(specKey, gearKey, defaultCls) {
     if (!confirm(`'${cur ? cur.label : ""}' 캐릭터의 저장값을 지울까요? 되돌릴 수 없어요.`)) return;
     if (removeChar(store, data, keys)) reopen();
   });
-  watchOtherTabs(reopen);
+  watchOtherTabs(reopen, mine);
   $("chars").hidden = false;
 }
 
 // ----- 같은 브라우저의 다른 탭 -----
 // 탭마다 화면에 값을 들고 있다가 입력할 때마다 원래 자리(스펙 계산 키, 악세 세팅 키)에 통째로 저장한다.
 // 그래서 다른 탭이 캐릭터를 바꾸거나 값을 고친 뒤에 이 탭에서 입력하면, 이 탭의 예전 값으로 덮어쓴다.
-//   - 다른 탭이 캐릭터를 바꿨다(바꾸기·추가·삭제): 이 탭도 바로 그 캐릭터로 다시 연다
+//   - 다른 탭이 캐릭터를 바꿨다(바꾸기·추가·삭제): 이 탭도 바로 그 캐릭터로 다시 연다 (문의하기 화면이면 다른 화면으로 옮길 때)
 //   - 다른 탭이 같은 캐릭터의 값을 고쳤다: 이 탭을 다시 볼 때(탭 전환) 또는 이 탭에서 뭔가 하려는 순간 먼저 다시 연다
 const NOTES = {
   char: "다른 탭에서 캐릭터를 바꿔서, 이 탭도 같은 캐릭터로 다시 열었어요.",
   values: "다른 탭에서 바꾼 값을 불러오려고 다시 열었어요.",
   input: "다른 탭에서 바꾼 값을 불러오려고 다시 열었어요. 방금 한 입력은 다시 해 주세요.",
 };
-function watchOtherTabs(reopen) {
-  let stale = false;
+/**
+ * 다른 탭이 쓴 값(storage 이벤트 e)이 이 탭의 값과 다른가. 스펙 계산·악세 세팅 키만 본다.
+ * 두 탭이 함께 다시 열리면(캐릭터 추가 등) 먼저 열린 탭이 처음 값을 저장하고, 늦게 열린 탭도 같은 값을 들고 있다. 그때는 다르지 않다.
+ * mine(key): 이 탭이 그 키에 저장할 글. 알 수 없으면(없거나 오류) 다르다고 본다 (다시 여는 쪽이 안전하다)
+ */
+export function differsFromMine(e, keys, mine) {
+  if (e.key !== keys.spec && e.key !== keys.gear) return false;
+  try { return e.newValue !== mine(e.key); } catch (err) { return true; }
+}
+
+function watchOtherTabs(reopen, mine) {
+  let stale = null;   // 다시 열어야 하는 까닭 (NOTES 의 키). null 이면 이 탭의 값이 최신이다
   const reload = why => {
     try { sessionStorage.setItem(SYNC_FLAG, why); } catch (err) { /* 안내만 못 보여 줄 뿐 다시 여는 건 그대로 */ }
     reopen();
   };
+  // 문의하기 화면은 캐릭터 값을 쓰지 않으니 그 화면에 있는 동안은 다시 열지 않는다 (쓰던 문의 글이 날아가지 않게).
+  // 표시만 해 두고, 다른 화면으로 옮기는 순간(hashchange) 다시 연다
+  const onContact = () => document.body.dataset.page === "contact";
   window.addEventListener("storage", e => {
-    if (e.key === null) { reload("values"); return; }   // 저장소가 통째로 지워졌다
-    if (e.key === CHARS_KEY) {
-      if (syncAction(data, store) === "reload") { reload("char"); return; }
-      data = readChars(store); shown = ""; renderChars($("cls").value);   // 이름만 바뀌었다
+    if (e.key === null || (e.key === CHARS_KEY && syncAction(data, store) === "reload")) {   // 캐릭터가 바뀌었거나 저장소가 통째로 지워졌다
+      stale = "char";
+      if (!onContact()) reload("char");
       return;
     }
-    if (e.key !== keys.spec && e.key !== keys.gear) return;
-    stale = true;   // 다른 탭이 입력하는 동안 계속 다시 열지 않게, 표시만 해 두고 이 탭으로 돌아올 때 다시 연다
+    if (e.key === CHARS_KEY) { data = readChars(store); shown = ""; renderChars($("cls").value); return; }   // 이름만 바뀌었다
+    // 다른 탭이 입력하는 동안 계속 다시 열지 않게, 표시만 해 두고 이 탭으로 돌아올 때 다시 연다. 이 탭과 같은 값이면 그대로 둔다
+    if (!stale && differsFromMine(e, keys, mine)) stale = "values";
   });
-  // 문의하기 화면은 캐릭터 값을 쓰지 않으니 다시 열지 않는다 (쓰던 문의 글이 날아가지 않게). 거기서 다른 화면으로 갈 때 다시 연다
-  const onContact = () => document.body.dataset.page === "contact";
-  document.addEventListener("visibilitychange", () => { if (stale && document.visibilityState === "visible" && !onContact()) reload("values"); });
+  document.addEventListener("visibilitychange", () => { if (stale && document.visibilityState === "visible" && !onContact()) reload(stale); });
   // 예전 값인 채로 입력·클릭이 들어오면 그 입력이 저장되기 전에(가장 먼저 받는 capture 단계에서) 막고 다시 연다
-  const guard = e => { if (!stale || onContact()) return; e.stopImmediatePropagation(); e.preventDefault(); reload("input"); };
+  const guard = e => {
+    if (!stale || onContact()) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    reload(stale === "char" ? "char" : "input");
+  };
   for (const t of ["pointerdown", "keydown", "input", "change", "paste", "drop"]) document.addEventListener(t, guard, true);
   // 화면을 옮기면 main.js 가 다시 그리면서 저장하므로, 그보다 먼저(이 함수가 먼저 등록된다) 다시 연다
   window.addEventListener("hashchange", e => {
     if (!stale || location.hash === "#contact") return;
     e.stopImmediatePropagation();
-    reload("values");
+    reload(stale);
   });
 
   let why = null;

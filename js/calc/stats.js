@@ -29,11 +29,13 @@ export const hasCrit = s => has(s, "crit") && has(s, "crit_dmg");
 export const hasMaxi = s => has(s, "maxi") && has(s, "A") && has(s, "A_max") && s.A > 0;
 export const hasAtkPct = s => has(s, "A") && has(s, "A_max") && has(s, "W") && s.W > 0 && s.A > 0;
 
-/** 격려(크확 곱연산)가 가동률만큼만 켜져 있을 때의 평균 크리티컬 확률. base = 곱연산까지 끝난 확률, adds = 최종 합연산 */
+/**
+ * 격려(크확 곱연산)가 가동률만큼만 켜져 있을 때의 평균 크리티컬 확률. base = 곱연산까지 끝난 확률, adds = 최종 합연산(크리 저항 포함).
+ * 평소·격려 중 확률을 각각 0~100%로 자른 뒤 가동률로 평균 낸다 (격려 중 100%를 넘는 몫, 크리 저항이 더 커서 0% 아래인 몫은 버린다)
+ */
 function critWithEncourage(base, adds, uptime) {
-  const off = base + sum(adds), bonus = base * ENCOURAGE.critMult;
-  if (off + bonus <= 1) return Math.max(0, off + bonus * uptime);
-  return 1 - (1 - clamp01(off)) * (1 - uptime);   // 격려 중에는 100%를 넘으므로 그 구간은 100%로 계산
+  const off = clamp01(base + sum(adds)), on = clamp01(base * (1 + ENCOURAGE.critMult) + sum(adds));
+  return off * (1 - uptime) + on * uptime;
 }
 
 /** 실전 평균 크리티컬 확률 */

@@ -1,0 +1,15 @@
+# 푸시와 PR마다 테스트(npm test = node --test)를 돌린다. 설치할 패키지가 없어서 바로 돌린다.
+# 실패하면 GitHub 저장소의 커밋 옆에 빨간 X가 뜨고 메일이 온다 (사이트 배포는 막지 않는다).
+name: test
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test

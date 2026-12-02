@@ -56,12 +56,13 @@ export function readInputs() {
   const cls = $("cls").value, dungeon = $("field").value;
   const win = {};
   for (const id of STAT_IDS) {
-    if (id === "A" || id === "A_max" || id === "W") { const v = num(id); if (v != null) win[id] = v; }   // 공격력은 % 가 아님
+    // 스탯창에 음수는 없다. 잘못 넣은 음수는 비운 것으로 보고 계산에서 뺀다 (보뎀 -100%처럼 DPS가 음수가 되는 일이 없게)
+    if (id === "A" || id === "A_max" || id === "W") { const v = num(id); if (v != null && v >= 0) win[id] = v; }   // 공격력은 % 가 아님
     else if (id === "share_cho") {
       const v = num(id), cho = v == null ? 85 : Math.min(100, Math.max(0, v));
       win.share_cho = cho; win.share_gang = 100 - cho;
     }
-    else { const v = pct(id); if (v != null) win[id] = v; }
+    else { const v = pct(id); if (v != null && v >= 0) win[id] = v; }
   }
   if (hasAtkPct(win)) win.atk_pct = statAtkPct(win.A, win.A_max, win.W);
   if (win.aspd >= 1) win.aspd -= 1;   // 동작 속도를 121.4처럼 100 기준으로 넣었으면 21.4%로 본다 (스탯창 상한이 30%라 헷갈릴 일이 없다)

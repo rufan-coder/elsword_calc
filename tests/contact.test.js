@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { CONTACT_KEY, MAX_MINE, COOLDOWN_SEC, MAX_SHOTS, SHOT_SIDE, SHOT_MAX_BYTES, normalizeCode, readMine, writeMine, addMine, mergeReplies, unseenCount, markSeen, cooldownLeft, fitSize } from "../js/ui/contact.js";
+import { readText } from "./helpers.js";
 
 const memStore = (init = {}) => {
   const m = new Map(Object.entries(init));
@@ -52,15 +52,15 @@ test("문의하기: 한 브라우저에서는 1분에 한 번만 보낸다", () 
 });
 
 test("문의하기: 받는 쪽 스크립트(tools/contact-apps-script.gs)와 번호 꼴·글자 수가 같다", () => {
-  const gs = readFileSync(new URL("../tools/contact-apps-script.gs", import.meta.url), "utf8");
+  const gs = readText("tools/contact-apps-script.gs");
   assert.match(gs, /const CODE_RE = \/\^\[A-Z2-9\]\{4\}-\[A-Z2-9\]\{4\}\$\/;/);
   assert.match(gs, /MIN_BODY = 5, MAX_BODY = 1000, MAX_ID = 40/);
   assert.ok(!/discord\.com\/api\/webhooks/.test(gs), "웹후크 주소는 스크립트 속성에만 둔다");
 });
 
 test("문의하기: 답장 중계 Worker(tools/contact-relay-worker.js)는 알림 제목을 gs 와 같은 꼴로 읽고, 키·토큰을 코드에 두지 않는다", () => {
-  const gs = readFileSync(new URL("../tools/contact-apps-script.gs", import.meta.url), "utf8");
-  const js = readFileSync(new URL("../tools/contact-relay-worker.js", import.meta.url), "utf8");
+  const gs = readText("tools/contact-apps-script.gs");
+  const js = readText("tools/contact-relay-worker.js");
   assert.match(gs, /title: "새 문의 " \+ code/);
   assert.match(js, /const TITLE_RE = \/\^새 문의 \(\[A-Z2-9\]\{4\}-\[A-Z2-9\]\{4\}\)\$\/;/);
   assert.match(js, /"User-Agent": UA/);
@@ -104,7 +104,7 @@ test("문의하기: 사진은 긴 변을 1920px 로 줄이고 (작은 사진은 
   assert.deepEqual(fitSize(1000, 5000), { w: 384, h: 1920 });
   assert.deepEqual(fitSize(800, 600), { w: 800, h: 600 });
   assert.equal(SHOT_SIDE, 1920);
-  const gs = readFileSync(new URL("../tools/contact-apps-script.gs", import.meta.url), "utf8");
+  const gs = readText("tools/contact-apps-script.gs");
   const m = gs.match(/const MAX_SHOTS = (\d+), MAX_SHOT_BYTES = (\d+);/);
   assert.ok(m, "받는 쪽에 MAX_SHOTS, MAX_SHOT_BYTES 가 있다");
   assert.equal(+m[1], MAX_SHOTS);
@@ -114,4 +114,30 @@ test("문의하기: 사진은 긴 변을 1920px 로 줄이고 (작은 사진은 
   addMine(d, { code: "AAAA-BBBB", body: "a", shots: 2 });
   mergeReplies(d, [{ code: "AAAA-BBBB", reply: "", shots: 2 }]);
   assert.equal(d.list[0].shots, 2);
+});
+
+test("문의하기: Worker 에 OWNER_ID 를 넣으면 그 사람이 쓴 답장만 넘긴다 (서버의 다른 사람 답장은 넘기지 않는다)", async () => {
+  const { default: worker } = await import("../tools/contact-relay-worker.js");
+  const notif = { webhook_id: "w", author: { bot: true }, embeds: [{ title: "새 문의 AAAA-BBBB" }] };
+  const msgs = [
+    { id: "300", content: "다른 사람 답장", author: { id: "222" }, referenced_message: notif },
+    { id: "200", content: "루판 답장", author: { id: "111" }, referenced_message: notif },
+  ];
+  const run = async owner => {
+    const calls = [], realFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init = {}) => {
+      calls.push({ url: String(url), init });
+      if (String(url).includes("/reactions/")) return new Response(null, { status: 204 });
+      if (String(url).startsWith("https://discord.com/")) return new Response(JSON.stringify(msgs));
+      return new Response(JSON.stringify({ ok: true, done: [], bad: [] }));
+    };
+    try {
+      const waits = [], env = { DISCORD_BOT_TOKEN: "T", DISCORD_CHANNEL_ID: "9", RELAY_KEY: "K", CONTACT_URL: "https://example.test/exec", OWNER_ID: owner };
+      await worker.scheduled({}, env, { waitUntil: p => waits.push(p) });
+      await Promise.all(waits);
+    } finally { globalThis.fetch = realFetch; }
+    return calls[1] ? JSON.parse(calls[1].init.body).replies.map(r => r.id) : [];
+  };
+  assert.deepEqual(await run(" 111 "), ["200"]);
+  assert.deepEqual(await run(undefined), ["200", "300"], "OWNER_ID 가 없으면 예전처럼 봇이 아닌 모든 답장");
 });

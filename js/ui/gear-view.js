@@ -557,9 +557,13 @@ function allSelects() { return [...document.querySelectorAll("#gear-tables selec
 
 const DEFAULT_WEAPON = "사룡무";
 
-function saveGear() {
+/** 지금 악세 세팅을 저장할 글 (saveGear 가 저장하는 그대로. 다른 탭이 쓴 값이 이 탭과 같은지 볼 때도 쓴다) */
+export function gearSaveText() {
   const s = { v: 2, sel: Object.fromEntries(allSelects().map(e => [e.id, e.value])), avatarSets: nowAvatarSets, nextAvatarSets, locks: readLocks(), lockVersion: LOCK_VERSION, cdrTarget: $("gear-cdr-target").value, socketStone: $("gear-socket-stone").value, applySockets };
-  try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* 저장이 막힌 환경 */ }
+  return JSON.stringify(s);
+}
+function saveGear() {
+  try { localStorage.setItem(KEY, gearSaveText()); } catch (e) { /* 저장이 막힌 환경 */ }
 }
 /** 기본 고정: 일반 악세 쪽은 DEFAULT_LOCKS 대로, 아바타 쪽은 keep 에 있는 것만 */
 function applyDefaultLocks(keep = []) {

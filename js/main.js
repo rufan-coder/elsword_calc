@@ -10,7 +10,7 @@ import { initCompare, renderCompare } from "./ui/compare-view.js";
 import { renderCkb } from "./ui/ckb-view.js";
 import { initSocket, renderSocket, syncSocketControls } from "./ui/socket-view.js";
 import { initScreenshot, clearFilled } from "./ui/screenshot-view.js";
-import { initGear, renderGear, syncBuffItems, resyncBuffItems, KEY as GEAR_KEY } from "./ui/gear-view.js";
+import { initGear, renderGear, syncBuffItems, resyncBuffItems, gearSaveText, KEY as GEAR_KEY } from "./ui/gear-view.js";
 import { initChars, renderChars } from "./ui/chars.js";
 import { DATA_PATCH } from "./data/patch.js";
 import { initContact, showContact, contactEnabled } from "./ui/contact.js";
@@ -44,7 +44,16 @@ function fitSticky() {
   }
 }
 
-function render() {
+// 크극 최적화는 한 번에 약 200만 가지를 계산해서(PC에서 약 20ms) 글자를 칠 때마다 하면 휴대폰에서 버벅인다.
+// 그래서 글자 입력(input) 중에는 미뤘다가 입력이 0.15초 멈추면 계산한다. 그 밖의 경우(목록 고르기, 탭 바꾸기 등)는 바로 계산한다
+let ckbTimer = null;
+function renderCkbSoon(ctx, typing) {
+  clearTimeout(ckbTimer);
+  if (!typing) { renderCkb(ctx); return; }
+  ckbTimer = setTimeout(() => { renderCkb(ctx); fitSticky(); }, 150);
+}
+
+function render(e) {
   if (page === "contact") return;   // 문의하기 화면에서는 계산할 것이 없다 (글을 쓸 때마다 다시 계산하지 않게)
   syncBuffItems();   // 버프 세팅의 얼상·귀걸이 = 악세 세팅 "지금"의 일반 악세
   const input = readInputs();
@@ -54,7 +63,8 @@ function render() {
   else {
     renderSummary(ctx);
     renderCompare(ctx);
-    if (tab === "ckb") renderCkb(ctx);      // 최적화는 계산이 무거워서 보고 있는 탭만 그린다
+    if (tab === "ckb") renderCkbSoon(ctx, !!e && e.type === "input");      // 최적화는 계산이 무거워서 보고 있는 탭만 그린다
+    else clearTimeout(ckbTimer);
     if (tab === "socket") renderSocket(ctx);
   }
   fitSticky();
@@ -68,7 +78,7 @@ function render() {
 // ----- 시작 -----
 function start() {
   $("data-patch").textContent = `데이터 기준: ${DATA_PATCH} 패치 · `;
-  initChars(SPEC_KEY, GEAR_KEY, DEFAULTS.cls);   // 캐릭터를 바꿀 때는 저장값을 갈아 끼우고 페이지를 다시 연다
+  initChars(SPEC_KEY, GEAR_KEY, DEFAULTS.cls, key => key === SPEC_KEY ? JSON.stringify(snapshot()) : gearSaveText());   // 캐릭터를 바꿀 때는 저장값을 갈아 끼우고 페이지를 다시 연다. 마지막 인자: 이 탭이 그 키에 저장할 글
   initInputs();
   loadState(DEFAULTS);
   defaultSnapshot = JSON.stringify(snapshot());

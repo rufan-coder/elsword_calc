@@ -22,6 +22,13 @@ import { BUILD } from "../build.js";
 /** Apps Script 웹 앱 주소 (https://script.google.com/macros/s/.../exec). 비어 있으면 문의하기를 숨긴다 */
 export const CONTACT_URL = "https://script.google.com/macros/s/AKfycbzHVtbU-0Vsher416MAM5YvIfDkuMJbzBSMdzFdiKKh6HlYo8yJ2fOZ59zRQO3vPjQ3/exec";
 
+/**
+ * Cloudflare Turnstile 사이트 키 (공개해도 되는 값). 비어 있으면 사람 확인 상자를 띄우지 않는다.
+ * 받는 쪽은 스크립트 속성 TURNSTILE_SECRET 이 있을 때만 확인한다 (tools/contact-apps-script.gs 맨 위 "도배 막기")
+ */
+export const TURNSTILE_SITE_KEY = "0x4AAAAAAGcMCfBBuf-NzHRQ";
+const TURNSTILE_JS = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";   // 문의하기 화면을 열 때만 내려받는다
+
 export const CONTACT_KEY = "elsword-contact-v1";
 export const MIN_BODY = 5, MAX_BODY = 1000, MAX_ID = 40;
 export const COOLDOWN_SEC = 60;   // 한 브라우저에서 다시 보내기까지
@@ -96,7 +103,9 @@ async function call(url, opts = {}, ms = 15000) {
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
   try {
     const res = await fetch(url, { ...opts, signal: ctl.signal });
-    return await res.json();
+    const text = await res.text();
+    // 받는 쪽(Apps Script)이 오류 페이지(HTML)를 돌려주면 JSON 이 아니다. 알아보기 힘든 문구 대신 쉬운 말로 알린다
+    try { return JSON.parse(text); } catch (e) { throw new Error("받는 곳이 알아볼 수 없는 답을 보냈어요. 잠시 뒤에 다시 해 주세요"); }
   } finally { clearTimeout(t); }
 }
 const sendInquiry = data => call(CONTACT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(data) },
@@ -225,30 +234,70 @@ async function addShots(files) {
   else if (over) status(`사진은 ${MAX_SHOTS}장까지 붙일 수 있어요.`, "err");
 }
 
+// ----- 사람 확인 (Cloudflare Turnstile) -----
+// 대부분은 아무것도 누르지 않아도 몇 초 안에 통과한다. 받은 토큰은 한 번만 쓸 수 있어서 보낼 때마다 새로 받는다
+const human = { token: "", widget: null, loading: null };
+
+function loadHuman() {
+  if (!TURNSTILE_SITE_KEY) return null;
+  if (human.loading) return human.loading;
+  human.loading = new Promise((ok, no) => {
+    const s = document.createElement("script");
+    s.src = TURNSTILE_JS; s.async = true;
+    s.onload = ok; s.onerror = () => no(new Error("load"));
+    document.head.appendChild(s);
+  }).then(() => {
+    human.widget = window.turnstile.render("#contact-human", {
+      sitekey: TURNSTILE_SITE_KEY, action: "contact", language: "ko", theme: "auto",
+      callback: t => { human.token = t; },
+      "expired-callback": () => { human.token = ""; },
+      "error-callback": () => { human.token = ""; },
+    });
+  }).catch(() => {
+    human.loading = null;   // 다음에 다시 해 본다
+    status("사람 확인 도구를 불러오지 못했어요. 광고 차단 프로그램을 잠시 끄거나 새로고침해 주세요.", "err");
+  });
+  return human.loading;
+}
+
+/** 토큰은 한 번만 쓸 수 있어서, 보낸 뒤에는 확인을 새로 받는다 */
+function resetHuman() {
+  human.token = "";
+  try { if (human.widget != null) window.turnstile.reset(human.widget); } catch (e) { /* 위젯이 없다 */ }
+}
+
 async function onSubmit(e) {
   e.preventDefault();
   if (cooldownLeft(mine) > 0) return;
   const body = $("contact-body").value.trim(), discord = $("contact-discord").value.trim().slice(0, MAX_ID);
   if (body.length < MIN_BODY) { status(`문의 내용을 ${MIN_BODY}자 이상 적어 주세요.`, "err"); $("contact-body").focus(); return; }
+  if (TURNSTILE_SITE_KEY && !human.token) {
+    loadHuman();
+    status("사람인지 확인하는 중이에요. 아래 확인이 끝나면 다시 눌러 주세요.", "err");
+    return;
+  }
   const b = $("contact-send");
   b.disabled = true; b.textContent = shots.length ? "사진과 같이 보내는 중…" : "보내는 중…";
   try {
     const n = shots.length, data = await Promise.all(shots.map(s => toBase64(s.blob)));
     const r = await sendInquiry({ body: body.slice(0, MAX_BODY), discord, version: BUILD, website: $("contact-website").value,
-      shots: data.map(d => ({ type: "image/jpeg", data: d })) });
+      shots: data.map(d => ({ type: "image/jpeg", data: d })), turnstile: human.token });
     if (!r || !r.ok || !CODE_RE.test(r.code)) throw new Error((r && r.error) || "답을 받지 못했어요");
-    addMine(mine, { code: r.code, at: new Date().toISOString(), body: body.slice(0, MAX_BODY), shots: n });
+    const dropped = Math.max(0, Math.min(n, +r.dropped || 0));   // 받는 쪽의 사진 하루 한도를 넘어 뺀 장 수
+    addMine(mine, { code: r.code, at: new Date().toISOString(), body: body.slice(0, MAX_BODY), shots: n - dropped });
     mine.lastSent = Date.now();
     save();
     $("contact-body").value = ""; $("contact-body").dispatchEvent(new Event("input"));
     clearShots();
-    status(`보냈어요! 문의 번호는 ${r.code}예요. 답장은 오른쪽 "내 문의"에서 볼 수 있어요. 다른 기기에서 보려면 번호를 적어 두세요.`, "ok");
+    status(`보냈어요! 문의 번호는 ${r.code}예요. 답장은 오른쪽 "내 문의"에서 볼 수 있어요. 다른 기기에서 보려면 번호를 적어 두세요.` +
+      (dropped ? ` 오늘은 사진이 많이 와서 사진 ${dropped}장은 빼고 글만 보냈어요. 필요하면 디코로 보내 주세요.` : ""), "ok");
     renderList();
   } catch (err) {
     status(err.name === "AbortError" || err instanceof TypeError
       ? "보내지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요. 쓴 내용은 그대로 있어요."
       : `보내지 못했어요: ${err.message}`, "err");
   }
+  if (TURNSTILE_SITE_KEY) resetHuman();
   tick();
 }
 
@@ -316,6 +365,7 @@ export function initContact() {
 /** 문의하기 화면을 볼 때: 목록을 그리고 답장을 받아 온 뒤 본 것으로 표시 */
 export function showContact() {
   if (!contactEnabled()) return;
+  loadHuman();   // 문의하기 화면을 처음 볼 때 사람 확인을 준비한다
   renderList();
   markSeen(mine); save(); updateDot();
   refresh();

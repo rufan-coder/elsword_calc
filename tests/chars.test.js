@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CHARS_KEY, NAME_MAX, readChars, writeChars, switchChar, addChar, removeChar, renameChar, charLabels, syncAction } from "../js/ui/chars.js";
+import { CHARS_KEY, NAME_MAX, readChars, writeChars, switchChar, addChar, removeChar, renameChar, charLabels, syncAction, differsFromMine } from "../js/ui/chars.js";
 
 // localStorage 처럼 쓰는 가짜 저장소
 const memStore = (init = {}) => {
@@ -118,4 +118,17 @@ test("캐릭터 저장: 다른 탭에서 캐릭터를 바꾸면 이 탭은 다�
   assert.equal(syncAction(readChars(memStore({ [CHARS_KEY]: s.getItem(CHARS_KEY) })), s), "relabel", "같은 상태를 읽은 탭은 그대로");
   removeChar(s, tabC, KEYS);
   assert.equal(syncAction(tabB, s), "reload", "다른 탭에서 지워도 다시 연다");
+});
+
+test("캐릭터 저장: 다른 탭이 이 탭과 같은 값을 쓰면 다시 열 까닭이 없다", () => {
+  const mine = key => ({ "spec-key": spec("A"), "gear-key": "gearA" })[key];
+  const ev = (key, newValue) => ({ key, newValue });
+  // 두 탭이 함께 다시 열리면 먼저 열린 탭이 처음 값을 저장하고, 늦게 열린 탭도 같은 값이다 (예전에는 이때도 다시 열어 첫 입력이 없어졌다)
+  assert.equal(differsFromMine(ev("spec-key", spec("A")), KEYS, mine), false);
+  assert.equal(differsFromMine(ev("gear-key", "gearA"), KEYS, mine), false);
+  assert.equal(differsFromMine(ev("spec-key", spec("B")), KEYS, mine), true, "다른 탭이 값을 고쳤다");
+  assert.equal(differsFromMine(ev("gear-key", null), KEYS, mine), true, "다른 탭이 지웠다");
+  assert.equal(differsFromMine(ev("other-key", "x"), KEYS, mine), false, "다른 키는 상관없다");
+  assert.equal(differsFromMine(ev("spec-key", spec("A")), KEYS, () => { throw new Error("x"); }), true, "알 수 없으면 다르다고 본다");
+  assert.equal(differsFromMine(ev("spec-key", spec("A")), KEYS, undefined), true);
 });
