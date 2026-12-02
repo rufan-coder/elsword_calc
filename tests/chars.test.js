@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CHARS_KEY, NAME_MAX, readChars, writeChars, switchChar, addChar, removeChar, renameChar, charLabels } from "../js/ui/chars.js";
+import { CHARS_KEY, NAME_MAX, readChars, writeChars, switchChar, addChar, removeChar, renameChar, charLabels, syncAction } from "../js/ui/chars.js";
 
 // localStorage 처럼 쓰는 가짜 저장소
 const memStore = (init = {}) => {
@@ -102,4 +102,20 @@ test("캐릭터 저장: 망가진 목록은 처음 상태로 읽는다", () => {
   const s = memStore();
   writeChars(s, readChars(s));
   assert.ok(s.getItem(CHARS_KEY));
+});
+
+test("캐릭터 저장: 다른 탭에서 캐릭터를 바꾸면 이 탭은 다시 열고, 이름만 바꾸면 목록만 새로 읽는다", () => {
+  // 같은 브라우저의 두 탭 = 같은 저장소를 보는 두 목록
+  const s = memStore({ "spec-key": spec("A"), "gear-key": "gearA" });
+  const tabA = readChars(s); writeChars(s, tabA);
+  const tabB = readChars(s);
+  renameChar(s, tabB, "본캐");
+  assert.equal(syncAction(tabA, s), "relabel", "이름만 바뀌면 화면 값은 그대로 써도 된다");
+  addChar(s, tabB, KEYS);
+  assert.equal(syncAction(tabA, s), "reload", "B 가 새 캐릭터로 바꾸면 A 화면은 예전 캐릭터 값이라 그대로 입력하면 새 캐릭터 자리에 덮어쓴다");
+  const tabC = readChars(s);
+  switchChar(s, tabC, KEYS, 1);
+  assert.equal(syncAction(readChars(memStore({ [CHARS_KEY]: s.getItem(CHARS_KEY) })), s), "relabel", "같은 상태를 읽은 탭은 그대로");
+  removeChar(s, tabC, KEYS);
+  assert.equal(syncAction(tabB, s), "reload", "다른 탭에서 지워도 다시 연다");
 });

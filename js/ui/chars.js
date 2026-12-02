@@ -11,6 +11,7 @@ import { $ } from "./dom.js";
 
 export const CHARS_KEY = "elsword-chars-v1";
 export const NAME_MAX = 20;
+const SYNC_FLAG = "elsword-chars-synced";   // (sessionStorage) 다른 탭 때문에 다시 열었다는 표시(NOTES 의 키). 다시 연 뒤 안내를 한 번 보여 준다
 
 const fresh = () => ({ v: 1, active: 1, next: 2, list: [{ id: 1, name: "", spec: null, gear: null }] });
 
@@ -81,6 +82,17 @@ export function renameChar(store, d, name) {
 }
 
 /**
+ * 다른 탭이 캐릭터 목록을 바꿨을 때(storage 이벤트) 이 탭이 할 일.
+ *   "reload" : 지금 캐릭터가 바뀌었다 (다른 탭에서 바꾸기·추가·삭제). 이 탭 화면은 예전 캐릭터 값이라 그대로 두면,
+ *              입력할 때 원래 자리(이제 다른 캐릭터의 자리)에 덮어써서 두 캐릭터 값이 섞인다. 다시 열어 같은 캐릭터를 보여 준다
+ *   "relabel": 이름만 바뀌었다. 목록만 다시 읽으면 된다
+ */
+export function syncAction(d, store) {
+  const now = readChars(store);
+  return now.active === d.active && now.list.length === d.list.length ? "relabel" : "reload";
+}
+
+/**
  * 목록에 보일 이름. 직접 붙인 이름이 없으면 전직 이름이고, 같은 이름이 여럿이면 두 번째부터 (2), (3)을 붙인다.
  * activeCls: 지금 캐릭터의 전직 (화면 값), fallbackCls: 저장값이 없는 캐릭터의 전직 (예시 값)
  */
@@ -130,7 +142,57 @@ export function initChars(specKey, gearKey, defaultCls) {
     if (!confirm(`'${cur ? cur.label : ""}' 캐릭터의 저장값을 지울까요? 되돌릴 수 없어요.`)) return;
     if (removeChar(store, data, keys)) reopen();
   });
+  watchOtherTabs(reopen);
   $("chars").hidden = false;
+}
+
+// ----- 같은 브라우저의 다른 탭 -----
+// 탭마다 화면에 값을 들고 있다가 입력할 때마다 원래 자리(스펙 계산 키, 악세 세팅 키)에 통째로 저장한다.
+// 그래서 다른 탭이 캐릭터를 바꾸거나 값을 고친 뒤에 이 탭에서 입력하면, 이 탭의 예전 값으로 덮어쓴다.
+//   - 다른 탭이 캐릭터를 바꿨다(바꾸기·추가·삭제): 이 탭도 바로 그 캐릭터로 다시 연다
+//   - 다른 탭이 같은 캐릭터의 값을 고쳤다: 이 탭을 다시 볼 때(탭 전환) 또는 이 탭에서 뭔가 하려는 순간 먼저 다시 연다
+const NOTES = {
+  char: "다른 탭에서 캐릭터를 바꿔서, 이 탭도 같은 캐릭터로 다시 열었어요.",
+  values: "다른 탭에서 바꾼 값을 불러오려고 다시 열었어요.",
+  input: "다른 탭에서 바꾼 값을 불러오려고 다시 열었어요. 방금 한 입력은 다시 해 주세요.",
+};
+function watchOtherTabs(reopen) {
+  let stale = false;
+  const reload = why => {
+    try { sessionStorage.setItem(SYNC_FLAG, why); } catch (err) { /* 안내만 못 보여 줄 뿐 다시 여는 건 그대로 */ }
+    reopen();
+  };
+  window.addEventListener("storage", e => {
+    if (e.key === null) { reload("values"); return; }   // 저장소가 통째로 지워졌다
+    if (e.key === CHARS_KEY) {
+      if (syncAction(data, store) === "reload") { reload("char"); return; }
+      data = readChars(store); shown = ""; renderChars($("cls").value);   // 이름만 바뀌었다
+      return;
+    }
+    if (e.key !== keys.spec && e.key !== keys.gear) return;
+    stale = true;   // 다른 탭이 입력하는 동안 계속 다시 열지 않게, 표시만 해 두고 이 탭으로 돌아올 때 다시 연다
+  });
+  // 문의하기 화면은 캐릭터 값을 쓰지 않으니 다시 열지 않는다 (쓰던 문의 글이 날아가지 않게). 거기서 다른 화면으로 갈 때 다시 연다
+  const onContact = () => document.body.dataset.page === "contact";
+  document.addEventListener("visibilitychange", () => { if (stale && document.visibilityState === "visible" && !onContact()) reload("values"); });
+  // 예전 값인 채로 입력·클릭이 들어오면 그 입력이 저장되기 전에(가장 먼저 받는 capture 단계에서) 막고 다시 연다
+  const guard = e => { if (!stale || onContact()) return; e.stopImmediatePropagation(); e.preventDefault(); reload("input"); };
+  for (const t of ["pointerdown", "keydown", "input", "change", "paste", "drop"]) document.addEventListener(t, guard, true);
+  // 화면을 옮기면 main.js 가 다시 그리면서 저장하므로, 그보다 먼저(이 함수가 먼저 등록된다) 다시 연다
+  window.addEventListener("hashchange", e => {
+    if (!stale || location.hash === "#contact") return;
+    e.stopImmediatePropagation();
+    reload("values");
+  });
+
+  let why = null;
+  try { why = sessionStorage.getItem(SYNC_FLAG); sessionStorage.removeItem(SYNC_FLAG); } catch (e) { /* 저장이 막힌 환경 */ }
+  if (why && NOTES[why]) {
+    const note = $("char-note");
+    note.textContent = NOTES[why];
+    note.hidden = false;
+    setTimeout(() => { note.hidden = true; }, 10000);
+  }
 }
 
 /** 캐릭터 버튼을 지금 화면에 맞춘다 (이름을 안 붙인 캐릭터는 전직을 바꾸면 이름도 바뀐다) */
