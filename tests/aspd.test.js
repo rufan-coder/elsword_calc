@@ -76,7 +76,7 @@ test("무점감 패시브는 70% 천장 뒤에 더한다", () => {
 
 test("전직 동속 데이터: 전직 이름이 맞고, 선택 항목의 처음 값은 표대로", () => {
   for (const s of ASPD_SKILLS) for (const c of s.classes) assert.ok(CLASS[c], `${c} 전직이 없다`);
-  assert.equal(ASPD_SKILLS.length, 68);
+  assert.equal(ASPD_SKILLS.length, 71);   // 표 71줄 (2026.12.04 갱신)
   const ke = classAspd("나이트 엠퍼러");
   assert.deepEqual(ke.map(s => [s.name, s.kind, s.on]), [["검의 길 (활력의 검사)", "mult", false], ["(체인지)아마겟돈", "mult", true], ["전투 준비 (승리를 향한 투지)", "dim", true]]);
   assert.equal(classAspd("룬 마스터")[0].on, false);   // 엘소드 전직 전체
@@ -96,6 +96,10 @@ test("전직 동속 데이터: 전직 이름이 맞고, 선택 항목의 처음 
   assert.deepEqual(classAspd("나이트 엠퍼러", o).map(s => s.on), [true, true, true]);   // 선택 항목이 아닌 것은 끌 수 없다
   assert.equal(classAspd("룬 마스터", o)[0].on, false);
   assert.ok(ASPD_SKILLS.filter(s => s.guess).every(s => s.kind === "mult"));
+  // 2026.12.04 갱신: 레버넌트 말살, 키림 진화(엑시투스는 대신 재앙의 기원), 기사도·권능:순환모드·월광 - 반월은 곱연 확정
+  assert.deepEqual(classAspd("레버넌트").map(s => [s.name, s.kind, s.v]), [["말살", "dim", 0.10]]);
+  assert.deepEqual(classAspd("엑시투스").map(s => [s.name, s.kind, s.v, s.on]), [["재앙의 기원", "mult", 0.15, true]]);
+  for (const n of ["기사도 (질풍의 기사)", "권능:순환모드", "월광 - 반월"]) assert.ok(!ASPD_SKILLS.find(s => s.name === n).guess, n);
   assert.deepEqual(buildSetup({ town: "온천 버프", cls: "코멧 크루세이더" }).setup.aspd_class.map(s => [s.kind, s.v]), [["mult", 0.08], ["flat", 0.08]]);
 });
 
