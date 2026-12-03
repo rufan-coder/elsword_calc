@@ -373,7 +373,7 @@ function dps(win, job, resist, setup, fx, fixedRatio = 0) {
  * valueOf: 스탯창 -> DPS 지수 (칸 수를 고를 때 쓴다)
  * 반환: { real: 소켓 교체까지 한 스탯창, swaps: [{ k, dir, name }] }
  */
-function settleSockets(exactWin, delta, sockets, valueOf) {
+export function settleSockets(exactWin, delta, sockets, valueOf) {   // 아트마 시줌 비교도 쓴다
   let cur = exactWin;
   const swaps = [];
   for (const k of ["crit", "maxi"]) {

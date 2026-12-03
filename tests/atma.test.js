@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { lineStats, lineKinds, lineLabel, LINE_SLOTS, LINE_VALUES } from "../js/data/atma-lines.js";
-import { compareLines, lineValues, tune, windowDelta } from "../js/calc/atma.js";
-import { compareGear, gearEffects, emptyGear, hasAtmaLines, shiftWindow } from "../js/calc/gear.js";
+import { compareLines, windowDelta } from "../js/calc/atma.js";
+import { compareGear, gearEffects, emptyGear, hasAtmaLines, shiftWindow, settleSockets } from "../js/calc/gear.js";
 import { lockFrom } from "../js/calc/gear-optimize.js";
 import { resolve, dpsIndex, statAtkPct } from "../js/calc/stats.js";
 import { applyOption } from "../js/calc/compare.js";
@@ -17,7 +17,7 @@ const dps = w => dpsIndex(resolve(w, ctx.job, ctx.resist, ctx.setup));
 const HUNT = SWAP_STONES.find(s => s.key === "boss2");
 const ATMA = n => `찬란한 연화세계 정령왕의 ${n} - OO의 아트마`;
 
-test("추가효과 줄: 부위마다 수치가 다르고, 그 부위에 없는 옵션과 해당 없음은 빠진다", () => {
+test("아트마 시줌 줄: 부위마다 수치가 다르고, 그 부위에 없는 옵션과 해당 없음은 빠진다", () => {
   assert.equal(LINE_SLOTS.length, 5);
   near(lineStats("face_low", ["boss", "add"]).boss, 0.02, 12);
   near(lineStats("face_low", ["boss", "add"]).add, 0.02, 12);
@@ -30,7 +30,7 @@ test("추가효과 줄: 부위마다 수치가 다르고, 그 부위에 없는 �
   assert.equal(lineStats("neck", ["boss"]), lineStats("neck", ["boss"]));   // 같은 줄이면 같은 객체 (자동 찾기 캐시)
 });
 
-test("추가효과 줄: 물공·마공은 공격 타입에 맞는 쪽만 공격력 %(스텟)로 센다", () => {
+test("아트마 시줌 줄: 물공·마공은 공격 타입에 맞는 쪽만 공격력 %(스텟)로 센다", () => {
   assert.deepEqual(windowDelta(lineStats("top", ["patk", "matk"]), "마법"), { atk_pct: 0.01 });
   assert.deepEqual(windowDelta(lineStats("top", ["patk"]), "마법"), {});
   assert.deepEqual(windowDelta(lineStats("top", ["patk"]), "물리"), { atk_pct: 0.01 });
@@ -47,53 +47,59 @@ test("줄 비교: 같은 줄이면 변화가 없고, 보뎀 줄 하나는 옵션
   near(a, dps({ ...win, boss: win.boss - 0.01, add: win.add + 0.01 }) / dps(win) - 1, 12);
 });
 
-test("줄 비교: 맞출 것이 없으면(정령석 모름, 소켓 교체 X) 맞추면 = 그대로", () => {
-  for (const key of lineKinds("neck")) {
-    const r = compareLines(ctx, "neck", ["boss"], [key]);
-    near(r.tuned, r.raw, 12);
-    assert.equal(r.baseTune, null);
-    assert.deepEqual(r.adj, { spirit: 0, crit: 0, maxi: 0 });
+test("줄 비교: 크리·극대가 안 바뀌면 소켓은 그대로다 (소켓 교체 기준이 있어도)", () => {
+  for (const key of lineKinds("neck").filter(k => k !== "crit" && k !== "maxi")) {
+    const r = compareLines(ctx, "neck", ["boss"], [key], { partner: HUNT });
+    assert.equal(r.sockets, null, key);
   }
 });
 
-test("줄 비교: 양극화가 60%면 그대로는 0이지만, 정령석을 물마로 돌리면 오른다", () => {
-  const c = { ...ctx, win: { ...win, polar: 0.60 } };
-  const raw = compareLines(c, "face_low", [], ["polar"]);
-  near(raw.raw, 0, 12);
-  near(raw.tuned, 0, 12);                       // 정령석을 모르면 맞추지 않는다
-  const r = compareLines(c, "face_low", [], ["polar"], { spiritPolar: 2 });
-  near(r.raw, 0, 12);
-  assert.ok(r.tuned > 0.005, String(r.tuned));
-  assert.ok(r.adj.spirit < 0);                   // 양극화 -> 물마
-  // 이미 정령석이 모두 물마면 더 옮길 수 없다
-  const none = compareLines(c, "face_low", [], ["polar"], { spiritPolar: 0 });
-  assert.ok(none.tuned < 1e-9 && none.over.polar > 0.019);
+test("줄 비교: 크리 줄로 크리가 넘치면 바뀐 만큼 크리 소켓을 기준 마법석과 바꿔 본다 (악세 세팅과 같은 방법)", () => {
+  const c = { ...ctx, win: { ...win, crit: 0.99 } };   // 크리가 이미 넘치는 캐릭터
+  const r = compareLines(c, "top", ["all_skill"], ["crit"], { partner: HUNT });
+  assert.ok(r.sockets, "소켓을 바꾸는 쪽이 낫다");
+  assert.ok(r.sockets.gain > r.raw);
+  assert.deepEqual(r.sockets.swaps.map(x => [x.k, x.dir]), [["crit", -1]]);   // 크리 3% 늘었으니 크리 6% 1칸 -> 사냥석
+  const s = settleSockets(r.after, r.delta, { add: [HUNT], remove: [HUNT] }, dps);
+  near(r.sockets.gain, dps(s.real) / dps(c.win) - 1, 12);
+  // 소켓 교체 기준이 "교체 X"면 바꾸지 않는다
+  assert.equal(compareLines(c, "top", ["all_skill"], ["crit"]).sockets, null);
 });
 
-test("줄 비교: 적응력이 상한이면 적응력 줄은 0이고 넘친 양을 알려 준다 (장비를 바꿔야 해서 맞추지 않는다)", () => {
+test("줄 비교: 양극화가 상한을 넘으면 보정하지 않은 값(넘친 만큼 버림)과 보정한 값(줄이 올린 만큼을 상한 바로 아래에서 셈)을 같이 준다", () => {
+  // 59% + 양극화 2% 줄 = 61%: 보정 X -> 59 -> 60 만큼만, 보정 O -> 58 -> 60
+  const c = { ...ctx, win: { ...win, polar: 0.59 } };
+  const r = compareLines(c, "face_low", [], ["polar"]);
+  near(r.raw, dps({ ...c.win, polar: 0.60 }) / dps(c.win) - 1, 12);
+  near(r.over.polar, 0.01, 12); near(r.grow.polar, 0.01, 12);
+  assert.deepEqual(r.fix.keys, ["polar"]);
+  near(r.fix.from.polar, 0.58, 12); near(r.fix.to.polar, 0.60, 12);
+  near(r.fix.gain, dps({ ...c.win, polar: 0.60 }) / dps({ ...c.win, polar: 0.58 }) - 1, 12);
+  // 이미 60%에 보뎀 2% -> 양극화 2%: 보정 X 는 보뎀만 잃고, 보정 O 는 58 -> 60 과 보뎀 -2%
+  const d = { ...ctx, win: { ...win, polar: 0.60 } };
+  const x = compareLines(d, "face_low", ["boss"], ["polar"]);
+  assert.ok(x.raw < 0);
+  near(x.fix.gain, dps({ ...d.win, polar: 0.60, boss: d.win.boss - 0.02 }) / dps({ ...d.win, polar: 0.58 }) - 1, 12);
+  // 상한을 안 넘으면 보정은 없다
+  assert.equal(compareLines({ ...ctx, win: { ...win, polar: 0.50 } }, "face_low", [], ["polar"]).fix, null);
+});
+
+test("줄 비교: 적응력은 마을 버프까지 더해서 상한을 보고, 보정하면 상한 바로 아래에서 센다 (60%에 1% 줄 -> 59 -> 60)", () => {
   const c = { ...ctx, win: { ...win, adapt: 0.60 } };
-  const r = compareLines(c, "face_low", [], ["adapt"], { spiritPolar: 1, partner: HUNT });
-  near(r.raw, 0, 12); near(r.tuned, 0, 12);
-  near(r.over.adapt, 0.02, 12);
-  const vals = lineValues(c, "face_low", { spiritPolar: 1, partner: HUNT });
-  assert.equal(vals.at(-1).key, "adapt");
-  for (let i = 1; i < vals.length; i++) assert.ok(vals[i - 1].tuned >= vals[i].tuned - 1e-12);   // 맞추면 높은 순
+  const r = compareLines(c, "neck", ["boss"], ["adapt"]);
+  near(r.raw, dps({ ...c.win, boss: c.win.boss - 0.01 }) / dps(c.win) - 1, 12);   // 보정 X: 적응력은 버려지고 보뎀만 잃는다
+  near(r.fix.from.adapt, 0.59, 12);
+  near(r.fix.gain, dps({ ...c.win, boss: c.win.boss - 0.01 }) / dps({ ...c.win, adapt: 0.59 }) - 1, 12);
+  assert.ok(r.fix.gain > 0 && r.raw < 0);   // 마계 디버프가 적응력보다 크면 적응력 1%는 보뎀 1%보다 크다
+  // 수색대원(적응력 2%)이면 스탯창 58%가 상한
+  const t = { ...ctx, win: { ...win, adapt: 0.59 }, setup: { ...ctx.setup, town_adapt: 0.02 } };   // 59% + 2% = 61%
+  const x = compareLines(t, "face_low", [], ["adapt"]);
+  near(x.raw, 0, 12);
+  near(x.overNow.adapt, 0.01, 12); near(x.over.adapt, 0.03, 12); near(x.grow.adapt, 0.02, 12);
+  near(x.fix.from.adapt, 0.56, 12); near(x.fix.to.adapt, 0.58, 12);
 });
 
-test("맞추기: 정령석·크리극대 소켓을 바꿔 본 것 중 가장 좋은 것이고, 지금보다 낮아지지 않는다", () => {
-  const t = tune(win, dps, { spiritPolar: 1, partner: HUNT });
-  let best = dps(win);
-  for (const ds of [-1, 0, 1]) for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) {
-    const d = { polar: 0.02 * ds, atk_pct: -0.02 * ds, crit: CRIT_MAXI_PER_SLOT * a, maxi: CRIT_MAXI_PER_SLOT * b, boss: -HUNT.stats.boss * (a + b) };
-    best = Math.max(best, dps(shiftWindow(win, d).win));
-  }
-  near(t.v, best, 12);
-  assert.ok(t.v >= dps(win));
-  // 지금 낀 칸 수를 알면 그보다 많이 빼지 않는다 (크리·극대·기준 마법석 모두 0칸이면 바꿀 수 없다)
-  near(tune(win, dps, { partner: HUNT, counts: { crit: 0, maxi: 0, partner: 0 } }).v, dps(win), 12);
-});
-
-test("악세 세팅: 추가효과 줄은 그 칸에 아트마 악세(만다라는 니르바나)를 꼈을 때만 센다", () => {
+test("악세 세팅: 아트마 시줌 줄은 그 칸에 아트마 악세(만다라는 니르바나)를 꼈을 때만 센다", () => {
   assert.ok(hasAtmaLines(ATMA("목 장식")));
   assert.ok(hasAtmaLines("장엄한 연화세계 정령왕의 만다라 - OO의 니르바나(유니크, 100강배)"));
   assert.ok(!hasAtmaLines("장엄한 연화세계 정령왕의 만다라 - OO의 아트마(유니크, 강배x)"));

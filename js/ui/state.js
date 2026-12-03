@@ -15,7 +15,7 @@ const SETUP_IDS = ["town", "title", "yellow", "pants", "shoes", "enc_cdr", "enc_
 /** 크극·소켓 최적화 탭의 입력칸 */
 const TOOL_IDS = ["ckb_boss", "ckb_min", "sk_neb", "sk_slots", "sk_boss_target", "sk_atma",
   ...STONES.map(s => "sk_per_" + s.key), "sk_cnt_empty", ...STONES.map(s => "sk_cnt_" + s.key),
-  "atma_slot", "atma_now1", "atma_now2", "atma_now3", "atma_next1", "atma_next2", "atma_next3"];   // 아트마 추가효과 탭
+  "atma_slot", "atma_now1", "atma_now2", "atma_now3", "atma_next1", "atma_next2", "atma_next3"];   // 아트마 시줌 탭
 const ALL_IDS = STAT_IDS.concat(SETUP_IDS, TOOL_IDS);
 
 /** 처음 열었을 때 채워 두는 예시 (트윈즈 피카로). 입력칸에 보이는 그대로의 단위다 */

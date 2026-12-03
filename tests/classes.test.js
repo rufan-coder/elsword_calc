@@ -32,6 +32,17 @@ test("곧 나올 전직: 표 한 줄과 같은 모양이고, 패시브를 다 �
   assert.equal(ex.char, "키림"); assert.equal(ex.line, 1);
 });
 
+test("엑시투스: 실투력 시트 ver.3.0.25 '직업·패시브' 66행과 같다", () => {
+  const ex = CLASS["엑시투스"];
+  assert.ok(ex, "패시브를 다 채웠으니 전직 목록에 있다");
+  assert.equal(ex.type, "물리"); assert.equal(ex.tier, 1);
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, `${a} != ${b}`);
+  near(ex.crit_a, 0.15); near(ex.maxi_a, 0.15); near(ex.cd_s, 0.15); near(ex.boss, 0.15);
+  near(ex.cd_final, (1 + 0.12) * (1 + 0.15 * 0.6) - 1);   // 사멸 x1.12, 필멸 15% x 점유율 60%
+  for (const k of ["crit_s", "crit_m", "maxi_s", "maxi_m", "cd_base", "hp_over", "hp_under", "gang", "cho"]) assert.equal(ex[k], 0, k);
+  assert.equal(ex.cdr_cap, null);   // 쿨감 상한 35% (기본)
+});
+
 test("곧 나올 전직: 칸이 하나라도 비면 넣지 않는다", () => {
   const filled = { char: "시험", line: 1, row: ["시험 전직", "마법", 1, [0, 0, 15], [20, 0, 0], [0, 0, 15], 10, [1, 1]], sources: {} };
   assert.equal(readyClasses([filled]).length, 1);

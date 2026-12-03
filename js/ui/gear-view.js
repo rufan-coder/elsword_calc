@@ -76,15 +76,15 @@ const SPIRIT_CHOICES = [["0", "물마 2% ×2"], ["1", "물마 2% + 양극화 2%"
 const sel = (side, group, slot) => $(`gear-${side}-${group}-${slot}`);
 const options = (list, first) => first.concat(list).map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("");
 
-// ----- 아트마 추가효과 (감정) 줄 -----
+// ----- 아트마 시줌 (추가효과·감정) 줄 -----
 const LINES = Array.from({ length: LINE_COUNT }, (_, i) => i + 1);
 const lineSel = (side, slot, i) => $(`gear-${side}-line-${slot}-${i}`);
-/** 아트마 악세 칸 아래의 추가효과 3줄 (그 칸에 추가효과가 있는 아트마 악세를 골랐을 때만 보인다) */
+/** 아트마 악세 칸 아래의 시줌 3줄 (그 칸에 시줌이 있는 아트마 악세를 골랐을 때만 보인다) */
 function lineRow(slot, name) {
   const list = lineKinds(slot).filter(k => k !== "none").map(k => [k, lineLabel(slot, k)]);
-  const cell = side => `<div class="eq-opts" id="gear-${side}-line-${slot}">` + LINES.map(i => `<div class="pick"><select id="gear-${side}-line-${slot}-${i}" aria-label="${side === "now" ? "지금" : "바꿔 볼"} ${name} 추가효과 ${i}줄">` +
+  const cell = side => `<div class="eq-opts" id="gear-${side}-line-${slot}">` + LINES.map(i => `<div class="pick"><select id="gear-${side}-line-${slot}-${i}" aria-label="${side === "now" ? "지금" : "바꿔 볼"} ${name} 아트마 시줌 ${i}줄">` +
     options(list, side === "now" ? [["", "해당 없음"]] : [[SAME, "그대로"], ["", "해당 없음"]]) + `</select></div>`).join("") + `</div>`;
-  return `<tr class="eq-opt" id="gear-line-${slot}-row" hidden><td class="lbl" title="${name} 추가효과 (감정)">추가효과</td><td>${cell("now")}</td><td class="next">${cell("next")}</td><td class="lock"></td></tr>`;
+  return `<tr class="eq-opt" id="gear-line-${slot}-row" hidden><td class="lbl" title="${name} 아트마 시줌 (추가효과·감정)">아트마 시줌</td><td>${cell("now")}</td><td class="next">${cell("next")}</td><td class="lock"></td></tr>`;
 }
 
 // ----- 방어구 (종류·강화·재련, 4세트) -----
@@ -259,7 +259,7 @@ function buildTables() {
       `<p class="hint">마을 버프 "지금"은 스펙 계산에서 고른 버프예요. 바꿔 보기에서 다른 버프를 고르면 그 버프로 계산해요 (적응력은 60% 상한에 같이 들어가요). 자동 찾기는 "고정"이 아니면 버프마다 따로 찾아서 비교해요.</p>` +
       `<p class="hint">아티팩트 정령석은 두 개를 각각 물마(물리·마법 공격력) 2% 또는 양극화 2%로 바꿀 수 있어요. 지금 낀 것을 골라 두면 자동 찾기가 같이 골라 줘요 (양극화가 60%를 넘으면 물마로 바꾸는 식). "입력 안 함"이면 계산에서 빼요.</p>`;
     if (table.title === "아바타 악세") html += `<p class="hint">5셋은 레어 아바타 헤어·상의·하의·장갑·신발을 한 세트로 맞춰 입은 것이에요.</p>`;
-    if (table.atma) html += `<p class="hint">아트마 악세(제삼안·영락·팔찌·목 장식, 만다라는 니르바나)를 고르면 아래에 추가효과 3줄 칸이 생겨요. 엘리트는 셋째 줄을, DPS와 상관없는 옵션은 "해당 없음"으로 두세요. 지금 줄을 넣어 두면 그 아트마를 뺄 때 줄 몫까지 빼서 계산하고, 바꿔 보기에서 다른 줄을 고르면 그 차이를 계산해요. 자동 찾기는 추가효과 줄을 바꾸지 않아요.</p>`;
+    if (table.atma) html += `<p class="hint">아트마 악세(제삼안·영락·팔찌·목 장식, 만다라는 니르바나)를 고르면 아래에 아트마 시줌 3줄 칸이 생겨요. 엘리트는 셋째 줄을, DPS와 상관없는 옵션은 "해당 없음"으로 두세요. 지금 줄을 넣어 두면 그 아트마를 뺄 때 줄 몫까지 빼서 계산하고, 바꿔 보기에서 다른 줄을 고르면 그 차이를 계산해요. 자동 찾기는 시줌 줄을 바꾸지 않아요.</p>`;
     if (first) html += equipTable();
   }
   $("gear-tables").innerHTML = html;
@@ -304,7 +304,7 @@ function readGear(side) {
     const v = $(`gear-${side}-grade-${slot}`).value;
     g.atma.grades[slot] = side === "next" && v === SAME ? $(`gear-now-grade-${slot}`).value : v;
   }
-  // 추가효과 줄: 그 칸에 추가효과가 있는 아트마 악세를 꼈을 때만. "바꿔 보기"의 그대로는 지금 줄 (지금 칸에 추가효과가 없으면 없음)
+  // 아트마 시줌 줄: 그 칸에 시줌이 있는 아트마 악세를 꼈을 때만. "바꿔 보기"의 그대로는 지금 줄 (지금 칸에 추가효과가 없으면 없음)
   const nowHas = slot => hasAtmaLines(sel("now", "normal", slot).value);
   for (const { key: slot } of LINE_SLOTS) {
     if (!hasAtmaLines(g.normal[slot])) continue;
@@ -319,7 +319,7 @@ function readGear(side) {
   return g;
 }
 
-/** 추가효과 칸: 지금·바꿔 보기 중 추가효과가 있는 아트마 악세를 고른 쪽만 보인다 */
+/** 아트마 시줌 칸: 지금·바꿔 보기 중 시줌이 있는 아트마 악세를 고른 쪽만 보인다 */
 function syncLines() {
   for (const { key: slot } of LINE_SLOTS) {
     const now = sel("now", "normal", slot).value, nx = sel("next", "normal", slot).value;
@@ -358,7 +358,7 @@ function fillNext(g) {
     e.value = want === cur ? SAME : (want || "");
     e.classList.remove("filled", "check");
   }
-  // 추가효과 줄 (자동 찾기는 줄을 바꾸지 않지만, 고정하지 않은 칸은 지금 줄로 계산했다)
+  // 아트마 시줌 줄 (자동 찾기는 줄을 바꾸지 않지만, 고정하지 않은 칸은 지금 줄로 계산했다)
   for (const { key: slot } of LINE_SLOTS) {
     if (!hasAtmaLines(g.normal[slot])) continue;
     const want = ((g.atma.lines || {})[slot] || []).join(), cur = (readGear("next").atma.lines[slot] || []).join();
@@ -427,10 +427,9 @@ function slotStone() {
   const stone = SWAP_STONES.find(x => x.key === $("gear-socket-stone").value) || SWAP_STONES.find(x => x.key === SWAP_DEFAULT);   // 교체 X여도 네블론 칸 후보는 사냥석
   return { name: stone.name, stats: stone.stats };
 }
-/** 아트마 추가효과 탭(스펙 계산)이 같이 맞춰 볼 정령석·소켓: 지금 정령석의 양극화 개수(입력 안 했으면 null), 크리·극대 대신 끼울 마법석("교체 X"면 null) */
-export function tuneInputs() {
-  const v = sel("now", "spirit", "spirit").value;
-  return { spiritPolar: v === "" ? null : +v, partner: socketRule() ? slotStone() : null };
+/** 아트마 시줌 탭(스펙 계산)에서 크리·극대 소켓 대신 끼워 볼 마법석 ("소켓 교체 기준". "교체 X"면 null) */
+export function socketPartner() {
+  return socketRule() ? slotStone() : null;
 }
 /** 소켓 교체를 교체 결과 스탯창에 반영할지 */
 let applySockets = false;
