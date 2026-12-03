@@ -14,7 +14,8 @@ export const STAT_IDS = ["crit", "crit_dmg", "maxi", "A", "A_max", "W", "boss", 
 const SETUP_IDS = ["town", "title", "yellow", "pants", "shoes", "enc_cdr", "enc_dur", "acc_face_top", "acc_ear", "acc_battle", "acc_atma", "aspd_party", "aspd_party_v", "aspd_skills"];
 /** 크극·소켓 최적화 탭의 입력칸 */
 const TOOL_IDS = ["ckb_boss", "ckb_min", "sk_neb", "sk_slots", "sk_boss_target", "sk_atma",
-  ...STONES.map(s => "sk_per_" + s.key), "sk_cnt_empty", ...STONES.map(s => "sk_cnt_" + s.key)];
+  ...STONES.map(s => "sk_per_" + s.key), "sk_cnt_empty", ...STONES.map(s => "sk_cnt_" + s.key),
+  "atma_slot", "atma_now1", "atma_now2", "atma_now3", "atma_next1", "atma_next2", "atma_next3"];   // 아트마 추가효과 탭
 const ALL_IDS = STAT_IDS.concat(SETUP_IDS, TOOL_IDS);
 
 /** 처음 열었을 때 채워 두는 예시 (트윈즈 피카로). 입력칸에 보이는 그대로의 단위다 */
@@ -28,6 +29,7 @@ export const DEFAULTS = {
   ckb_boss: "2.5", ckb_min: 0, sk_neb: "0", sk_slots: SLOT_BASE, sk_boss_target: "boss", sk_atma: "1",   // 힘트마 기준이면 아트마 사용은 O로 고정
   ...Object.fromEntries(STONES.map(s => ["sk_per_" + s.key, s.percent])),
   sk_cnt_crit: 12, sk_cnt_maxi: 8, sk_cnt_boss: 4, sk_cnt_boss2: 4, sk_cnt_cho: 10,
+  atma_slot: "face_low", atma_now1: "none", atma_now2: "none", atma_now3: "none", atma_next1: "none", atma_next2: "none", atma_next3: "none",
   // 옵션 비교 기본 목록: 자주 끼우는 아트마 두 개, 초적응력 1%, 뮤테이션 6렙(초적응력 +4%, 양극화 -10%).
   // 다섯 칸짜리 줄은 "교체" 줄: [이름, 오르는 스탯, 수치, 빠지는 스탯, 수치]. 마법석끼리 바꾸는 교체는 화면의 교체 추가 버튼으로
   opts: [["힘트마", "boss", 6], ["지트마", "cho", 5], ["초적응력 1%", "super_adapt", 1], ["뮤테이션(6렙)", "super_adapt", 4, "polar", 10]],

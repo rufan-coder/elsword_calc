@@ -9,6 +9,7 @@ import { renderSummary } from "./ui/summary.js";
 import { initCompare, renderCompare } from "./ui/compare-view.js";
 import { renderCkb } from "./ui/ckb-view.js";
 import { initSocket, renderSocket, syncSocketControls } from "./ui/socket-view.js";
+import { initAtma, renderAtma } from "./ui/atma-view.js";
 import { initScreenshot, clearFilled } from "./ui/screenshot-view.js";
 import { initGear, renderGear, syncBuffItems, resyncBuffItems, gearSaveText, KEY as GEAR_KEY } from "./ui/gear-view.js";
 import { initChars, renderChars } from "./ui/chars.js";
@@ -17,7 +18,7 @@ import { initContact, showContact, contactEnabled } from "./ui/contact.js";
 import { resolve } from "./calc/stats.js";
 import { BUILD } from "./build.js";
 
-const TABS = ["compare", "ckb", "socket"];
+const TABS = ["compare", "ckb", "socket", "atma"];
 const PAGES = ["spec", "gear", "contact"];   // 위 메뉴: 스펙 계산, 악세 세팅, 문의하기 (문의하기는 주소가 있을 때만)
 let tab = "compare", page = "spec";
 let defaultSnapshot = "";
@@ -66,6 +67,7 @@ function render(e) {
     if (tab === "ckb") renderCkbSoon(ctx, !!e && e.type === "input");      // 최적화는 계산이 무거워서 보고 있는 탭만 그린다
     else clearTimeout(ckbTimer);
     if (tab === "socket") renderSocket(ctx);
+    if (tab === "atma") renderAtma(ctx);
   }
   fitSticky();
   renderChars($("cls").value);
@@ -80,6 +82,7 @@ function start() {
   $("data-patch").textContent = `데이터 기준: ${DATA_PATCH} 패치 · `;
   initChars(SPEC_KEY, GEAR_KEY, DEFAULTS.cls, key => key === SPEC_KEY ? JSON.stringify(snapshot()) : gearSaveText());   // 캐릭터를 바꿀 때는 저장값을 갈아 끼우고 페이지를 다시 연다. 마지막 인자: 이 탭이 그 키에 저장할 글
   initInputs();
+  initAtma();   // 아트마 추가효과 탭의 고르는 칸 (저장값을 넣기 전에 채워 둔다)
   loadState(DEFAULTS);
   defaultSnapshot = JSON.stringify(snapshot());
   const saved = readSaved();

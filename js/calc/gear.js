@@ -6,7 +6,8 @@
 //     normal:  { ...같은 부위, ring2 }                                                              일반 악세 이름
 //     outfit:  한 벌 아바타 이름,  wavatar: 무기 아바타 이름,  weapon: 무기 종류 (사룡무 등. 레이드 세트 개수에만 쓴다)
 //     armor:   { hair, top, bottom, gloves, shoes }                                                레어 아바타 세트 이름
-//     atma:    { element: "유수", grades: { face_mid, face_low, arm, neck } }                       아트마 속성과 부위별 등급
+//     atma:    { element: "유수", grades: { face_mid, face_low, arm, neck }, lines: { face_low: ["boss", "add"], ... } }
+//              아트마 속성, 부위별 등급, 부위별 추가효과(감정) 줄 (js/data/atma-lines.js 의 옵션 key. 그 칸에 추가효과가 있는 아트마 악세를 꼈을 때만 센다)
 //     avatarSets: [세트 이름...] | null   무악 세트를 4개 이상 맞췄을 때 켜 둔 세트 (null 이면 자동)
 //     town:    마을 버프 이름 | null      바꿔 볼 마을 버프 (null 이면 스펙 계산에서 고른 버프 그대로)
 //     spirit:  0~2 | null                 아티팩트 정령석 중 양극화로 고른 개수 (나머지는 물마). null 이면 입력 안 함
@@ -37,6 +38,7 @@ import { resolve, dpsIndex, has, baseAttack } from "./stats.js";
 import { setupWithTown, buffItems } from "./buffs.js";
 import { BUFF_ITEMS } from "../data/buffs.js";
 import { CRIT_MAXI_PER_SLOT } from "../data/stones.js";
+import { lineStats } from "../data/atma-lines.js";
 import { ARMOR_TYPES, ARMOR_PART_ENHANCE, ARMOR_SETS, ARMOR_REROLL, ARMOR_SIJUM, CARTRIDGES, ARMOR_BASE_ATTACK, ENHANCE_MULT } from "../data/equipment.js";
 
 const ACC_BY_NAME = new Map([...ACCESSORIES, ...NEW_ACCESSORIES].map(a => [a.name, a]));
@@ -56,8 +58,14 @@ export const STAT_NAMES = {
 
 export const emptyGear = () => ({
   avatar: {}, normal: {}, outfit: null, wavatar: null, weapon: null, armor: {},
-  atma: { element: "유수", grades: {} }, avatarSets: null, town: null, spirit: null, equip: null,
+  atma: { element: "유수", grades: {}, lines: {} }, avatarSets: null, town: null, spirit: null, equip: null,
 });
+
+/** 추가효과(감정)가 붙는 아이템인지: 아트마 악세. 만다라는 니르바나만 (만다라 아트마에는 없다) */
+export function hasAtmaLines(name) {
+  const a = name && ACC_BY_NAME.get(name);
+  return !!(a && a.atma && a.layer === "normal" && (a.slot !== "top" || a.name.includes("니르바나")));
+}
 
 // ----- 방어구 (엑사스케일·테네브로스·네블론) -----
 export const EQUIP_PARTS = ["top", "bottom", "gloves", "shoes"];
@@ -288,6 +296,8 @@ export function gearEffects(gear, atkType, avatarChoice, ignore, battle = null, 
   const items = [];
   for (const layer of ["avatar", "normal"]) for (const name of Object.values(gear[layer])) { const a = ACC_BY_NAME.get(name); if (a) items.push(a); }
   for (const a of items) { addStats(acc, itemStats(a, b, glitter), atkType); if (a.unknown) acc.unknown.push(a.name); }
+  const lines = gear.atma.lines;   // 아트마 추가효과 줄 (그 칸에 추가효과가 있는 아트마 악세를 꼈을 때만)
+  if (lines) for (const slot in lines) if (hasAtmaLines(gear.normal[slot])) addStats(acc, lineStats(slot, lines[slot]), atkType);
   const w = WAVATAR_BY_NAME.get(gear.wavatar); if (w) addStats(acc, w.stats, atkType);
   const o = OUTFIT_BY_NAME.get(gear.outfit); if (o) addStats(acc, o.stats, atkType);
   for (const [piece, set] of Object.entries(gear.armor)) {
@@ -321,8 +331,8 @@ export function gearEffects(gear, atkType, avatarChoice, ignore, battle = null, 
   return Object.assign(acc, { sets, atma, avatarSetCount: avatarSets.length });
 }
 
-/** 스탯창 값에 보이는 효과 변화량을 반영한다. 칸이 비어 있어 반영 못 한 효과는 blank 에 모은다 */
-function shiftWindow(win, delta) {
+/** 스탯창 값에 보이는 효과 변화량을 반영한다. 칸이 비어 있어 반영 못 한 효과는 blank 에 모은다 (아트마 추가효과 비교도 쓴다) */
+export function shiftWindow(win, delta) {
   const out = Object.assign({}, win), blank = [];
   for (const [k, v] of Object.entries(delta)) {
     if (Math.abs(v) < 1e-12) continue;

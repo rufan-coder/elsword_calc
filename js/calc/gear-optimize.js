@@ -31,7 +31,8 @@
 //   - 오래된 세트(OPTIMIZE_SKIP_SETS)는 세트로 맞추려고 하지 않는다. 아이템은 낱개로 고를 수 있고, 우연히 같은 세트가 모이면 그 효과는 계산에 들어간다
 
 import { ACCESSORIES, ACC_SLOTS, WEAPON_AVATARS, OUTFITS, ARMOR_AVATARS, SETS, ATMA, AVATAR_SET_LIMIT, OPTIMIZE_SKIP_SETS, OPTIMIZE_SKIP_ITEMS, anyWeaponAvatar } from "../data/accessories.js";
-import { gearScorer, gearEffects, countSets, IGNORED, itemStats } from "./gear.js";
+import { gearScorer, gearEffects, countSets, IGNORED, itemStats, hasAtmaLines } from "./gear.js";
+import { lineStats } from "../data/atma-lines.js";
 import { TOWN_BUFFS } from "../data/buffs.js";
 import { capOver } from "./caps.js";
 
@@ -119,7 +120,7 @@ function variables(atkType, battle, owned = new Set()) {
 
 const clone = g => ({
   avatar: { ...g.avatar }, normal: { ...g.normal }, outfit: g.outfit || null, wavatar: g.wavatar || null, weapon: g.weapon || null,
-  armor: { ...g.armor }, atma: { element: g.atma.element, grades: { ...g.atma.grades } }, avatarSets: null, town: g.town || null,
+  armor: { ...g.armor }, atma: { element: g.atma.element, grades: { ...g.atma.grades }, lines: g.atma.lines || {} }, avatarSets: null, town: g.town || null,   // 추가효과 줄은 바꾸지 않는다 (같은 객체를 같이 쓴다)
   spirit: g.spirit == null ? null : g.spirit, equip: g.equip || null,   // 방어구는 자동 찾기가 바꾸지 않는다 (같은 객체를 같이 쓴다)
 });
 const validRings = g => !g.normal.ring || g.normal.ring !== g.normal.ring2;
@@ -135,6 +136,11 @@ export function lockFrom(base, src, locked = []) {
     if (slot && (layer === "avatar" || layer === "normal")) {
       n[layer][slot] = src[layer][slot] || null;
       if (layer === "normal" && ATMA_GRADED.includes(slot) && src.atma.grades[slot]) n.atma.grades[slot] = src.atma.grades[slot];
+      if (layer === "normal") {   // 추가효과 줄도 그 칸의 아트마 악세를 따라간다
+        const lines = { ...n.atma.lines }, from = src.atma.lines || {};
+        if (from[slot]) lines[slot] = from[slot]; else delete lines[slot];
+        n.atma.lines = lines;
+      }
     }
     else if (key === "armor") n.armor = { ...src.armor };
     else if (key === "element") n.atma.element = src.atma.element;
@@ -474,8 +480,10 @@ function searchOne(ctx, now, start, { locked = [], cdrTarget = null, plans: keep
     }
     // 아트마: 4개부터 켜진다. 속성마다 효과가 달라서 속성별로 따로 둔다
     const atmaPieces = [];
+    const lines = g.atma.lines || {};
+    const lineValue = (slot, name) => lines[slot] && hasAtmaLines(name) ? lin(counted(lineStats(slot, lines[slot]), atkType), w) : 0;   // 그 칸의 추가효과 줄
     slots.forEach((sl, i) => {
-      const best = sl.v.cands.filter(c => c.atma).map(c => [c.name, lin(c.c, w)]).sort((a, b) => b[1] - a[1])[0];
+      const best = sl.v.cands.filter(c => c.atma).map(c => [c.name, lin(c.c, w) + lineValue(sl.v.slot, c.name)]).sort((a, b) => b[1] - a[1])[0];
       if (best) atmaPieces.push([i, best[0], best[1]]);
     });
     const fixedAtma = ATMA.pieces.filter(s => !slots.some(sl => sl.v.slot === s) && ATMA_NAMES.has(g.normal[s])).length;

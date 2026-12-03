@@ -129,6 +129,11 @@ td.name .hint { word-break: keep-all; }   /* 교체 설명이 길어서 낱말 �
 .pane[hidden] { display: none; }
 table.sk { margin-top: 14px; } table.sk td { border-top: 0; padding: 3px 8px 3px 0; } table.sk td:last-child, table.sk th:last-child { padding-right: 0; }
 table.sk td.lbl { white-space: nowrap; font-size: 13px; } table.sk .unit { min-width: 76px; }
+/* 아트마 추가효과 탭 */
+table.atma-lines { table-layout: fixed; } table.atma-lines th:first-child, table.atma-lines td.lbl { width: 36px; }
+table.atma-lines select { width: 100%; min-width: 0; padding: 5px 7px; font-size: 13px; }
+table.atma-vals td.how { font-size: 12px; color: var(--muted); word-break: keep-all; }
+.hint-list.atma-notes { margin: -4px 0 12px; }
 .out { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 td.up { color: var(--best); font-weight: 700; } td.muted { color: var(--muted); }
 .verdict { font-size: 14.5px; margin: 0 0 12px; text-wrap: pretty; }
