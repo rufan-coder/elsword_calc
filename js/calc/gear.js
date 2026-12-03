@@ -387,6 +387,69 @@ function settleSockets(exactWin, delta, sockets, valueOf) {
 }
 
 /**
+ * 크리·극대 소켓을 더 맞춰 볼 칸 수: 찾는 동안은 한 칸씩 옮겨 보며 스탯마다 이 칸 수까지, 마지막 비교·화면은 각각 ±이 칸 수를 모두 따진다.
+ * 크리·극대는 올릴수록 효율이 줄어서, 한 칸씩 옮겨 보기가 모두 따지기와 같은 답을 낸다 (무작위 스탯창 3000가지에서 모두 같았다)
+ */
+const SOCKET_CLIMB = 3, SOCKET_WIDE = 3;
+
+/** 크리·극대 마법석 d칸 옮기기: +면 기준 마법석을 빼고 그 스탯 6%를 끼우고, -면 반대. 못 옮기면 null */
+function moveSocket(win, k, d, sockets) {
+  const p = (d > 0 ? sockets.remove : sockets.add)[0];
+  if (!p || !has(win, k) || !Object.keys(p.stats).every(s => has(win, s))) return null;
+  const delta = { [k]: d * CRIT_MAXI_PER_SLOT };
+  for (const [s, x] of Object.entries(p.stats)) delta[s] = (delta[s] || 0) - d * x;
+  return shiftWindow(win, delta).win;
+}
+
+/**
+ * 한 칸씩 옮겨 보기: 크리·극대를 한 칸씩 옮겨 보고 DPS가 오를 때만 계속 옮긴다 (처음 자리에서 스탯마다 budget 칸까지).
+ * 반환: { win, v, n: { crit, maxi } }  (n = 옮긴 칸 수, +면 그 스탯을 더 끼웠다)
+ */
+function climbSockets(win0, sockets, valueOf, budget, v0 = valueOf(win0)) {
+  let cur = { win: win0, v: v0, n: { crit: 0, maxi: 0 } };
+  for (;;) {
+    let best = null;
+    for (const k of ["crit", "maxi"]) for (const d of [1, -1]) {
+      if (Math.abs(cur.n[k] + d) > budget) continue;
+      const win = moveSocket(cur.win, k, d, sockets);
+      if (!win) continue;
+      const v = valueOf(win);
+      if (v > cur.v + 1e-12 && (!best || v > best.v)) best = { win, v, n: { ...cur.n, [k]: cur.n[k] + d } };
+    }
+    if (!best) return cur;
+    cur = best;
+  }
+}
+
+/** 넓게 나눠 보기: 크리·극대를 각각 -R..R 칸 모두 따져 가장 좋은 것. 반환은 climbSockets 와 같다 */
+function gridSockets(win0, sockets, valueOf, R, v0 = valueOf(win0)) {
+  let best = { win: win0, v: v0, n: { crit: 0, maxi: 0 } };
+  for (let a = -R; a <= R; a++) {
+    const wc = a ? moveSocket(win0, "crit", a, sockets) : win0;
+    if (!wc) continue;
+    for (let b = -R; b <= R; b++) {
+      if (!a && !b) continue;
+      const w = b ? moveSocket(wc, "maxi", b, sockets) : wc;
+      if (!w) continue;
+      const v = valueOf(w);
+      if (v > best.v + 1e-12) best = { win: w, v, n: { crit: a, maxi: b } };
+    }
+  }
+  return best;
+}
+
+/** settleSockets 의 교체 목록에 더 옮긴 칸 수(n)를 합쳐, 스탯마다 실제로 바꾸는 칸만 남긴다 */
+function netSwaps(swaps, n, sockets) {
+  const out = [];
+  for (const k of ["crit", "maxi"]) {
+    const t = swaps.filter(s => s.k === k).reduce((a, s) => a + s.dir, 0) + (n[k] || 0);
+    const p = (t > 0 ? sockets.remove : sockets.add)[0];
+    for (let i = 0; i < Math.abs(t); i++) out.push({ k, dir: Math.sign(t), name: p.name });
+  }
+  return out;
+}
+
+/**
  * 네블론 소켓: 네블론 부위 수가 dn 만큼 바뀌면 그만큼 소켓 칸을 끼우거나(dn > 0) 뺀다(dn < 0).
  * 한 칸씩, 끼울 때는 DPS가 가장 높아지는 마법석, 뺄 때는 빼도 DPS가 가장 높게 남는 마법석을 고른다. 반환: 고른 마법석 목록
  */
@@ -455,6 +518,13 @@ export function gearScorer(ctx, beforeGear, { ignoreSets = null } = {}) {
       remove: [ok.reduce((a, p) => at(p, -1) > at(a, -1) ? p : a)],
     };
   }
+  // "지금"은 지금 소켓 그대로 센다 (DPS 변화의 기준). 바꾼 뒤는 소켓을 더 맞춰 보므로, 지금 소켓이 덜 맞으면 그 몫도 DPS 변화에 들어간다.
+  // 그래서 장비를 그대로 두고 크리·극대 소켓만 맞춰도 오르는 만큼을 따로 알려 준다 (baseTune)
+  let baseTune = null;
+  if (sockets) {
+    const wd = gridSockets(win, sockets, w => dps(w, job, resist, setup, before), SOCKET_WIDE, baseDps);
+    if (wd.v > baseDps * (1 + 1e-12)) baseTune = { gain: wd.v / baseDps - 1, swaps: netSwaps([], wd.n, sockets), win: wd.win };
+  }
   // 네블론 소켓에 끼울 후보: 크리 6%, 극대 6%, 소켓 교체 기준 마법석 (스탯창에 그 칸이 있는 것만)
   const slotStones = [{ name: `크리 ${CRIT_MAXI_PER_SLOT * 100}%`, stats: { crit: CRIT_MAXI_PER_SLOT } }, { name: `극대 ${CRIT_MAXI_PER_SLOT * 100}%`, stats: { maxi: CRIT_MAXI_PER_SLOT } }]
     .concat(ctx.slotStone ? [ctx.slotStone] : []).filter(p => Object.keys(p.stats).every(s => has(win, s)));
@@ -470,8 +540,12 @@ export function gearScorer(ctx, beforeGear, { ignoreSets = null } = {}) {
     }
     return slotMemo.get(key);
   };
-  /** 효과 묶음 -> 바뀐 스탯창(shifted: 장비만, real: 소켓 교체까지)과 DPS 지수. exact 면 크리·극대 소켓 기준을 쓰지 않는다 */
-  const settle = (fx, st0, g, exact) => {
+  /**
+   * 효과 묶음 -> 바뀐 스탯창(shifted: 장비만, real: 소켓 교체까지)과 DPS 지수. exact 면 크리·극대 소켓 기준을 쓰지 않는다.
+   * mode: "delta" 바뀐 크리·극대만큼만 바꿔 본다 (스탯 가치를 잴 때) | "climb" 그 뒤 한 칸씩 더 옮겨 본다 (자동 찾기) | "wide" 그 뒤 ±3칸씩 모두 따진다 (마지막 비교·화면)
+   * skipBelow: climb 에서, 바뀐 만큼만 맞춘 값이 이보다 낮으면 더 옮겨 보지 않는다 (자동 찾기에서 한참 뒤처진 후보를 빨리 넘기려고)
+   */
+  const settle = (fx, st0, g, exact, mode = "delta", skipBelow = -Infinity) => {
     const st = withPartEnhance(st0, fx, before);   // 방어구 하의·신발 강화가 바뀌었으면 크리·극대 곱연산도
     const delta = minus(fx.visible, before.visible), shifted = shiftWindow(win, delta);
     const dpsOf = w => dps(w, job, resist, st, fx, fixedOf(fx));
@@ -483,23 +557,31 @@ export function gearScorer(ctx, beforeGear, { ignoreSets = null } = {}) {
     // 마을 버프를 바꿔 크리·극대(스텟 합연산)가 달라졌으면 그만큼도 칸 수에 넣는다 (예: 온천 → 수색대원이면 크리·극대가 5%씩 빠져서 소켓으로 메워 본다)
     const townDiff = k => (st0[`town_${k}`] || 0) - (setup[`town_${k}`] || 0);
     const sockDelta = { ...delta, crit: (delta.crit || 0) + townDiff("crit"), maxi: (delta.maxi || 0) + townDiff("maxi") };
-    if (sockets && !exact) ({ real, swaps } = settleSockets(real, sockDelta, sockets, w => dpsOf(withSlots(w))));
+    if (sockets && !exact) {
+      const val = w => dpsOf(withSlots(w));
+      ({ real, swaps } = settleSockets(real, sockDelta, sockets, val));
+      if (mode !== "delta" && !(mode === "climb" && val(real) / baseDps < skipBelow)) {
+        const t = mode === "wide" ? gridSockets(real, sockets, val, SOCKET_WIDE) : climbSockets(real, sockets, val, SOCKET_CLIMB);
+        real = t.win; swaps = netSwaps(swaps, t.n, sockets);
+      }
+    }
     if (plan) {
       real = withSlots(real);
       swaps = swaps.concat(plan.map(p => ({ k: "slot", dir: ndir, name: p.name })));
     }
     return { shifted, real, value: dpsOf(real), swaps, setup: st };
   };
-  const valueOf = (fx, g) => settle(fx, setupFor(g), g).value / baseDps;
-  const afterFor = (g, choice, exact) => {
-    const fx = gearEffects(g, atkType, choice, ignoreSets, battle, tier), r = settle(fx, setupFor(g), g, exact);
+  const valueOf = (fx, g, mode = "delta") => settle(fx, setupFor(g), g, false, mode).value / baseDps;
+  const afterFor = (g, choice, exact, mode = "delta", skipBelow) => {
+    const fx = gearEffects(g, atkType, choice, ignoreSets, battle, tier), r = settle(fx, setupFor(g), g, exact, mode, skipBelow);
     return { fx, shifted: r.shifted, real: r.real, swaps: r.swaps, setup: r.setup, value: r.value / baseDps };
   };
   // 바꾼 쪽은 사용자가 고르지 않았으면 가장 좋은 무악 세트 조합을 고른다 (켤 세트는 소켓 기준 없이 정확한 값으로 고른다)
-  const evaluate = g => afterFor(g, g.avatarSets || bestAvatarChoice(g, names => afterFor(g, names, true).value, ignoreSets));
+  // wide: 크리·극대 소켓을 넓게 나눠 본다 (마지막 비교·화면). 아니면 한 칸씩 옮겨 보는 빠른 방법 (자동 찾기)
+  const evaluate = (g, wide = false, skipBelow) => afterFor(g, g.avatarSets || bestAvatarChoice(g, names => afterFor(g, names, true).value, ignoreSets), false, wide ? "wide" : "climb", skipBelow);
   /** 효과 묶음을 반영한 스탯창(소켓 교체까지)과 버프 (자동 찾기가 상한 초과를 잴 때 쓴다) */
   const windowOf = (fx, g) => { const r = settle(fx, setupFor(g), g); return { win: r.real, setup: r.setup }; };
-  return { before, evaluate, valueOf, windowOf, fixedCounted: !!baseAtk };
+  return { before, evaluate, valueOf, windowOf, fixedCounted: !!baseAtk, baseTune };
 }
 
 /**
@@ -508,8 +590,8 @@ export function gearScorer(ctx, beforeGear, { ignoreSets = null } = {}) {
  * 반환: { gain, before, after, delta: 보이는 효과 변화, blank: 스탯창이 비어 반영 못 한 효과, win: 바꾼 뒤 스탯창 }
  */
 export function compareGear(ctx, beforeGear, afterGear) {
-  const { before, evaluate, fixedCounted } = gearScorer(ctx, beforeGear);
-  const after = evaluate(afterGear);
+  const { before, evaluate, fixedCounted, baseTune } = gearScorer(ctx, beforeGear);
+  const after = evaluate(afterGear, true);
   return {
     gain: after.value - 1,
     before, after: after.fx,
@@ -522,5 +604,6 @@ export function compareGear(ctx, beforeGear, afterGear) {
     real: after.real,         // 소켓 교체까지 한 스탯창 (크리·극대 소켓 기준을 켰을 때)
     setup: after.setup,       // 바꾼 뒤 버프 (마을 버프를 바꿨으면 그 버프)
     fixedCounted,             // 고정 공격력을 계산에 넣었는지 (무기 공격력 칸이 있어야 넣는다)
+    baseTune,                 // 지금 장비 그대로 소켓만 맞춰도 오르는 만큼 { gain, swaps } (없으면 null). gain 에는 이 몫도 들어 있다
   };
 }

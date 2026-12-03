@@ -5,6 +5,7 @@
 // 스크린샷 폴더에는 tools/icon-labels.json 의 file 이름대로 리포트 스크린샷(PNG)이 있어야 한다.
 // 폴더에 없는 스크린샷은 지금 js/data/icons.js 의 줄을 그대로 둔다 (새 아이템 스크린샷만 넣고 돌려도 된다).
 // 리포트마다 icon(아이콘 크기)·pitch(줄 간격)를 따로 줄 수 있고, 한 장에 여러 부위가 섞였으면 names 에 [묶음, 부위, 이름]을 적는다.
+// 캐릭터 창처럼 칸이 흩어진 스크린샷은 names 대신 cells 에 [묶음, 부위, 이름, x, y, 크기]를 적는다 (크기는 js/ocr/equip-window.js 의 칸 크기).
 // 스크린샷은 저장소에 올리지 않는다. 저장소에는 아이콘을 줄인 특징값(숫자)만 들어간다.
 // 라벨의 이름은 게임 화면에 보이는 그대로 적고, 시트 데이터의 이름으로 잇는 건 이 도구가 한다.
 
@@ -67,7 +68,10 @@ for (const r of labels.reports) {
   const path = join(folder, r.file), img = existsSync(path) ? readPng(path) : null;
   const icon = r.icon || labels.icon, pitch = r.pitch || labels.pitch;
   if (!img) missing++;
-  r.names.forEach((entry, i) => {
+  const list = r.cells
+    ? r.cells.map(([g, s, n, x, y, size]) => ({ entry: [g, s, n], box: { x, y, w: size, h: size } }))
+    : r.names.map((entry, i) => ({ entry, box: { x: r.first[0], y: r.first[1] + pitch * i, w: icon, h: icon } }));
+  list.forEach(({ entry, box }) => {
     if (entry == null) return;   // 데이터에서 뺀 아이템의 줄
     const [group, rawSlot, display] = Array.isArray(entry) ? entry : [r.group, r.slot, entry];
     const slot = rawSlot === "ring2" ? "ring" : rawSlot;
@@ -79,7 +83,6 @@ for (const r of labels.reports) {
       if (k >= 0) { used.add(k); rows.push(ICONS[k]); kept++; }
       return;
     }
-    const box = { x: r.first[0], y: r.first[1] + pitch * i, w: icon, h: icon };
     const f = encodeFeature(iconFeature(img.data, img.width, box, { keepBackground: KEEP_BACKGROUND.has(group) }));
     if (has(group, slot, id, f)) return;   // 같은 그림이 두 번 (반지 두 칸 등)
     rows.push(el ? [group, slot, id, f, el] : [group, slot, id, f]);

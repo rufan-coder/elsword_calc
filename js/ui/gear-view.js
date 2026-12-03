@@ -386,6 +386,12 @@ function slotStone() {
 /** 소켓 교체를 교체 결과 스탯창에 반영할지 */
 let applySockets = false;
 const SOCKET_STAT = { crit: "크리", maxi: "극대" };
+/** 크리·극대 소켓 교체 목록 -> "사냥석 (보뎀 2.5%) → 크리 6% 1칸, ..." */
+const swapText = swaps => {
+  const by = new Map();
+  for (const x of swaps) { const key = x.dir < 0 ? `${SOCKET_STAT[x.k]} 6% → ${x.name}` : `${x.name} → ${SOCKET_STAT[x.k]} 6%`; by.set(key, (by.get(key) || 0) + 1); }
+  return [...by].map(([t, n]) => `${t} ${n}칸`).join(", ");
+};
 
 export function renderGear({ win, job, resist, setup, town }) {
   lastCtx = { win, job, resist, setup, town, sockets: socketRule(), slotStone: slotStone() };
@@ -411,9 +417,14 @@ export function renderGear({ win, job, resist, setup, town }) {
   const float = $("gear-float");
   float.hidden = !changed;
   float.innerHTML = `<span>DPS 변화</span><b class="${r.gain > 1e-9 ? "up" : r.gain < -1e-9 ? "down" : ""}">${signed(r.gain)}</b><a href="#gear-results">자세히</a>`;
-  let html = `<div class="gear-gain ${r.gain > 1e-9 ? "up" : r.gain < -1e-9 ? "down" : ""}"><span class="v">${changed ? signed(r.gain) : "±0%"}</span><span class="k">DPS 변화 (지금 세팅 대비)</span></div>`;
-  if (!changed) html += `<p class="hint">"바꿔 보기"에서 부위를 골라 보세요. 세트 효과가 켜지고 꺼지는 것까지 함께 계산해요.</p>`;
+  // DPS 변화는 지금(소켓 그대로) 대비다. 장비가 그대로여도 소켓만 바꿔서 오르면 그 값을 보여 준다
+  const shown = changed || r.baseTune;
+  let html = `<div class="gear-gain ${r.gain > 1e-9 ? "up" : r.gain < -1e-9 ? "down" : ""}"><span class="v">${shown ? signed(r.gain) : "±0%"}</span><span class="k">DPS 변화 (지금 세팅 대비)</span></div>`;
+  if (!changed && !r.baseTune) html += `<p class="hint">"바꿔 보기"에서 부위를 골라 보세요. 세트 효과가 켜지고 꺼지는 것까지 함께 계산해요.</p>`;
+  else if (!changed) html += `<p class="hint">장비는 그대로예요. 아래처럼 소켓만 바꿔도 DPS가 이만큼 올라요.</p>`;
   else if (!gearChanged) html += `<p class="hint">장비는 그대로예요. 켜 둔 무악 세트를 아래 "바꾼 뒤" 칸처럼 바꾸면 DPS가 이만큼 달라져요.</p>`;
+  // 장비를 바꿨는데 지금 소켓도 덜 맞으면, 그 몫이 DPS 변화에 같이 들어 있다고 알려 준다
+  if (changed && r.baseTune) html += `<p class="hint">지금 장비 그대로도 소켓을 ${esc(swapText(r.baseTune.swaps))} 바꾸면 DPS가 <b>${pctText(r.baseTune.gain)}</b> 올라요. 위 DPS 변화에는 이 몫도 들어 있어요.</p>`;
 
   // 소켓 교체 (크리·극대 소켓 기준으로 계산에 넣은 교체)
   const swaps = r.swaps || [];
@@ -424,7 +435,7 @@ export function renderGear({ win, job, resist, setup, town }) {
         : x.dir < 0 ? `${SOCKET_STAT[x.k]} 6% → ${x.name}` : `${x.name} → ${SOCKET_STAT[x.k]} 6%`;
       by.set(key, (by.get(key) || 0) + 1);
     }
-    html += `<div class="socket-rec"><div class="k">소켓 교체 · 위 DPS 변화에 들어 있어요</div><ul>${[...by].map(([t, n]) => `<li>${esc(t)} <b>${n}칸</b></li>`).join("")}</ul>` +
+    html += `<div class="socket-rec"><div class="k">소켓 교체 · 바꾼 뒤는 소켓을 이렇게 바꾼 걸로 계산했어요</div><ul>${[...by].map(([t, n]) => `<li>${esc(t)} <b>${n}칸</b></li>`).join("")}</ul>` +
       `<label><input type="checkbox" id="gear-apply-sockets"${applySockets ? " checked" : ""}> 아래 스탯창(바꾼 뒤)에 소켓 교체 반영</label></div>`;
   }
 

@@ -4,6 +4,7 @@ import { compareGear, gearEffects, atmaSet, emptyGear, gearScorer } from "../js/
 import { resolve, dpsIndex, baseAttack, maxiMult, maxiFinal } from "../js/calc/stats.js";
 import { applyOption } from "../js/calc/compare.js";
 import { near, PICARO } from "./helpers.js";
+import { critFromStat, statFromCrit, maxiFromStat, statFromMaxi } from "../js/calc/diminish.js";
 import { ARMOR_BASE_ATTACK, ENHANCE_MULT } from "../js/data/equipment.js";
 
 const ctx = { win: { ...PICARO.win, boss: 1.9, adapt: 0.59, super_adapt: 0.1, cdr_gang: 0.32, cdr_cho: 0.32 }, job: PICARO.job, resist: PICARO.resist, setup: { ...PICARO.setup, debuff: 0.95 } };
@@ -146,6 +147,44 @@ test("크리·극대 소켓 기준: 마을 버프로 크리·극대가 바뀌어
   assert.deepEqual(eh.swaps, []);
   near(eh.gain, compareGear(exact, emptyGear(), to("엘 하우스(강화)")).gain, 12);
   near(compareGear(withSock, emptyGear(), to("온천 버프")).gain, 0, 12);   // 같은 버프면 그대로
+});
+
+const SOCK = { partners: [{ name: "사냥석 보뎀 2.5%", stats: { boss: 0.025 } }] };
+// 크리·극대 a·b칸 옮기기 (+면 사냥석을 빼고 그 스탯 6%), 그리고 크리·극대 각각 ±3칸 중 가장 좋은 DPS (계산기 코드와 따로 만든 기대값)
+const moved = (w, a, b) => ({ ...w, crit: critFromStat(statFromCrit(w.crit) + 0.06 * a), maxi: maxiFromStat(statFromMaxi(w.maxi) + 0.06 * b), boss: w.boss - 0.025 * (a + b) });
+const bestSockets = (w, job, resist, setup) => {
+  let v = -Infinity;
+  for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) v = Math.max(v, dpsIndex(resolve(moved(w, a, b), job, resist, setup)));
+  return v;
+};
+
+test("크리·극대 소켓 더 맞추기: 지금은 소켓 그대로 세고, 소켓만 맞춰도 오르는 만큼은 따로 알려 준다", () => {
+  // 보뎀이 아주 높아서 사냥석보다 크리·극대가 귀한 캐릭터 (지금 소켓이 덜 맞음)
+  const c = { win: { ...PICARO.win, boss: 3.0 }, job: PICARO.job, resist: PICARO.resist, setup: PICARO.setup, sockets: SOCK };
+  const now = dpsIndex(resolve(c.win, c.job, c.resist, c.setup));
+  const same = compareGear(c, emptyGear(), emptyGear());
+  assert.ok(same.baseTune && same.baseTune.gain > 0 && same.baseTune.swaps.length && same.baseTune.swaps.every(s => s.dir === 1 && s.name === "사냥석 보뎀 2.5%"), JSON.stringify(same.baseTune));
+  near(1 + same.baseTune.gain, bestSockets(c.win, c.job, c.resist, c.setup) / now, 9);
+  near(same.gain, same.baseTune.gain, 12);   // 장비가 그대로면 DPS 변화 = 소켓만 맞춘 몫 (지금 소켓 그대로 대비)
+  // 소켓이 이미 맞는 캐릭터는 알려 줄 게 없고, 장비가 그대로면 ±0%
+  const fit = compareGear({ ...c, win: PICARO.win }, emptyGear(), emptyGear());
+  assert.equal(fit.baseTune, null);
+  near(fit.gain, 0, 12);
+  // 소켓 교체 기준이 "교체 X"면 예전처럼 지금 소켓 그대로
+  const off = compareGear({ ...c, sockets: null }, emptyGear(), emptyGear());
+  assert.equal(off.baseTune, null);
+  near(off.gain, 0, 12);
+});
+
+test("크리·극대 소켓 더 맞추기: 보뎀만 크게 늘어도 바꾼 뒤는 소켓을 다시 나눈 값으로 센다 (±3칸 중 가장 좋은 것)", () => {
+  const c = { win: PICARO.win, job: PICARO.job, resist: PICARO.resist, setup: PICARO.setup, sockets: SOCK };
+  const sc = gearScorer(c, emptyGear()), fx = { visible: { boss: 0.6 }, cdMults: [], finals: [] };
+  const want = bestSockets({ ...c.win, boss: c.win.boss + 0.6 }, c.job, c.resist, c.setup) / dpsIndex(resolve(c.win, c.job, c.resist, c.setup)) - 1;   // 지금(소켓 그대로) 대비
+  near(sc.valueOf(fx, null, "wide") - 1, want, 9);
+  // 보뎀이 넘치면 사냥석을 크리·극대로 돌리는 게 이득이라, 예전 방식(크리·극대가 안 바뀌면 소켓 그대로)보다 높다
+  assert.ok(sc.valueOf(fx, null, "wide") > sc.valueOf(fx, null) + 1e-4);
+  // 한 칸씩 옮겨 보는 빠른 방법도 예전 방식보다 낮지 않다
+  assert.ok(sc.valueOf(fx, null, "climb") >= sc.valueOf(fx, null) - 1e-12);
 });
 
 // ----- 방어구 -----
