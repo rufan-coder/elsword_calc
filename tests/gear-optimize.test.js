@@ -279,3 +279,18 @@ test("자동 찾기: 무악 세트를 맞추는 데 필요한 무기 아바타�
   const now = Object.assign(emptyGear(), { weapon: "사룡무", avatar: { face_top: "심연의 존재 : 심연의 인도" } });
   assert.equal(optimizeGear(c, now, { locked }).gear.wavatar, "심연의 존재 무기");
 });
+
+test("자동 찾기: 다듬기(소켓을 더 맞춘 점수)는 찾은 결과보다 낮아지지 않는다 (마을 버프마다)", () => {
+  // 1.3.8에서 찾는 동안부터 그 점수를 쓰자 수색대원의 결의 최고 조합이 +5.04% -> +4.77%로 낮아진 일이 있었다
+  const sock = { partners: [{ name: "사냥석", stats: { boss: 0.025 } }] };
+  const now = Object.assign(emptyGear(), NOW, { town: "온천 버프", avatar: { ...NOW.avatar, arm: "화랑연가 : 충의의 완갑", face_mid: "화랑연가 : 비련의 조협" } });
+  for (const [win, job] of [[{ ...ctx.win, boss: 3.0, cdr_cho: 0.30 }, ctx.job], [{ ...ctx.win, crit: 0.7, maxi: 0.8 }, CLASS["리히터"]]]) {
+    const c = { ...ctx, win, job, town: "온천 버프", sockets: sock }, opts = { cdrTarget: win.cdr_cho, towns: [null, "수색대원의 결의"] };
+    const raw = optimizeGear(c, now, { ...opts, polish: false }), done = optimizeGear(c, now, opts);
+    for (const r of done.byTown) {
+      const before = raw.byTown.find(x => x.town === r.town);
+      assert.ok(!(before.cdrMet && !r.cdrMet), r.town);
+      assert.ok(r.score >= before.score - 1e-9, `${job.name} ${r.town}: ${before.score} -> ${r.score}`);
+    }
+  }
+});

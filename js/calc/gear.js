@@ -543,9 +543,8 @@ export function gearScorer(ctx, beforeGear, { ignoreSets = null } = {}) {
   /**
    * 효과 묶음 -> 바뀐 스탯창(shifted: 장비만, real: 소켓 교체까지)과 DPS 지수. exact 면 크리·극대 소켓 기준을 쓰지 않는다.
    * mode: "delta" 바뀐 크리·극대만큼만 바꿔 본다 (스탯 가치를 잴 때) | "climb" 그 뒤 한 칸씩 더 옮겨 본다 (자동 찾기) | "wide" 그 뒤 ±3칸씩 모두 따진다 (마지막 비교·화면)
-   * skipBelow: climb 에서, 바뀐 만큼만 맞춘 값이 이보다 낮으면 더 옮겨 보지 않는다 (자동 찾기에서 한참 뒤처진 후보를 빨리 넘기려고)
    */
-  const settle = (fx, st0, g, exact, mode = "delta", skipBelow = -Infinity) => {
+  const settle = (fx, st0, g, exact, mode = "delta") => {
     const st = withPartEnhance(st0, fx, before);   // 방어구 하의·신발 강화가 바뀌었으면 크리·극대 곱연산도
     const delta = minus(fx.visible, before.visible), shifted = shiftWindow(win, delta);
     const dpsOf = w => dps(w, job, resist, st, fx, fixedOf(fx));
@@ -560,7 +559,7 @@ export function gearScorer(ctx, beforeGear, { ignoreSets = null } = {}) {
     if (sockets && !exact) {
       const val = w => dpsOf(withSlots(w));
       ({ real, swaps } = settleSockets(real, sockDelta, sockets, val));
-      if (mode !== "delta" && !(mode === "climb" && val(real) / baseDps < skipBelow)) {
+      if (mode !== "delta") {
         const t = mode === "wide" ? gridSockets(real, sockets, val, SOCKET_WIDE) : climbSockets(real, sockets, val, SOCKET_CLIMB);
         real = t.win; swaps = netSwaps(swaps, t.n, sockets);
       }
@@ -572,13 +571,13 @@ export function gearScorer(ctx, beforeGear, { ignoreSets = null } = {}) {
     return { shifted, real, value: dpsOf(real), swaps, setup: st };
   };
   const valueOf = (fx, g, mode = "delta") => settle(fx, setupFor(g), g, false, mode).value / baseDps;
-  const afterFor = (g, choice, exact, mode = "delta", skipBelow) => {
-    const fx = gearEffects(g, atkType, choice, ignoreSets, battle, tier), r = settle(fx, setupFor(g), g, exact, mode, skipBelow);
+  const afterFor = (g, choice, exact, mode = "delta") => {
+    const fx = gearEffects(g, atkType, choice, ignoreSets, battle, tier), r = settle(fx, setupFor(g), g, exact, mode);
     return { fx, shifted: r.shifted, real: r.real, swaps: r.swaps, setup: r.setup, value: r.value / baseDps };
   };
   // 바꾼 쪽은 사용자가 고르지 않았으면 가장 좋은 무악 세트 조합을 고른다 (켤 세트는 소켓 기준 없이 정확한 값으로 고른다)
-  // wide: 크리·극대 소켓을 넓게 나눠 본다 (마지막 비교·화면). 아니면 한 칸씩 옮겨 보는 빠른 방법 (자동 찾기)
-  const evaluate = (g, wide = false, skipBelow) => afterFor(g, g.avatarSets || bestAvatarChoice(g, names => afterFor(g, names, true).value, ignoreSets), false, wide ? "wide" : "climb", skipBelow);
+  // mode: settle 과 같다. "delta"(기본, 자동 찾기의 찾기) | "climb"(자동 찾기의 다듬기) | "wide"(결과·화면)
+  const evaluate = (g, mode = "delta") => afterFor(g, g.avatarSets || bestAvatarChoice(g, names => afterFor(g, names, true).value, ignoreSets), false, mode);
   /** 효과 묶음을 반영한 스탯창(소켓 교체까지)과 버프 (자동 찾기가 상한 초과를 잴 때 쓴다) */
   const windowOf = (fx, g) => { const r = settle(fx, setupFor(g), g); return { win: r.real, setup: r.setup }; };
   return { before, evaluate, valueOf, windowOf, fixedCounted: !!baseAtk, baseTune };
@@ -591,7 +590,7 @@ export function gearScorer(ctx, beforeGear, { ignoreSets = null } = {}) {
  */
 export function compareGear(ctx, beforeGear, afterGear) {
   const { before, evaluate, fixedCounted, baseTune } = gearScorer(ctx, beforeGear);
-  const after = evaluate(afterGear, true);
+  const after = evaluate(afterGear, "wide");
   return {
     gain: after.value - 1,
     before, after: after.fx,

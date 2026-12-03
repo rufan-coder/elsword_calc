@@ -42,13 +42,8 @@ const ATMA_ELEMENTS = Object.keys(ATMA.sets).map(n => n.replace(/의 아트마$/
 const ATMA_NAMES = new Set(ACCESSORIES.filter(a => a.atma).map(a => a.name));
 /** 목표 쿨감에서 1(=100%p) 모자랄 때 깎는 값. 1%p만 모자라도 DPS 1000%를 잃는 셈이라 목표가 언제나 먼저다 */
 const CDR_PENALTY = 1000;
-/** 마지막에 크리·극대 소켓을 넓게 나눠 다시 계산해 볼 후보 수 (점수 높은 것부터) */
+/** 다듬기에서 소켓을 더 맞춘 점수로 다시 따져 볼 후보 수 (찾는 동안 점수가 높았던 것부터) */
 const RERANK = 30;
-/**
- * 찾는 동안 크리·극대 소켓을 더 맞춰 보지 않고 넘기는 후보: 바뀐 만큼만 맞춘 DPS가 지금까지 가장 높은 DPS보다 이만큼(10%) 넘게 낮은 것.
- * 소켓을 더 맞춰서 오르는 몫은 이보다 훨씬 작아서 결과는 같고 (무작위 캐릭터 12명에서 모두 같았다) 시간은 크게 준다
- */
-const CLIMB_SKIP = 0.10;
 /** 어림할 때 쿨감 1(=100%p)의 가치. 0 = 쿨감 무시, 클수록 쿨감 아이템을 먼저 고른다 */
 const CDR_LAMBDAS = [0, 0.3, 1, 5];
 /** 상한 초과 1(=100%p)마다 깎는 값. 1%p 넘치면 DPS 0.01%를 잃는 것으로 본다 (DPS를 조금 손해 봐도 초과를 줄인다) */
@@ -302,7 +297,7 @@ export function sortByTown(list) {
 }
 
 /** 마을 버프 하나(start.town)로 찾는다. 기준(지금 대비)은 언제나 now 와 스펙 계산의 마을 버프다 */
-function searchOne(ctx, now, start, { locked = [], cdrTarget = null, plans: keep = 30, rounds = 4, kicks = 1, seed = 1 } = {}) {
+function searchOne(ctx, now, start, { locked = [], cdrTarget = null, plans: keep = 30, rounds = 4, kicks = 1, seed = 1, polish = true } = {}) {
   const atkType = ctx.job ? ctx.job.type : "물리";
   // 오래된 세트는 세트 효과를 세지 않고 찾는다 (새로 맞추지 않게). 지금 이미 켜져 있는 세트는 실제로 쓰는 것이라 센다
   const nowSets = new Set(gearEffects(now, atkType, now.avatarSets).sets.map(x => x.name));
@@ -313,22 +308,25 @@ function searchOne(ctx, now, start, { locked = [], cdrTarget = null, plans: keep
   // 쿨감 목표: 스탯창에 초월 쿨감 값이 있어야 바꾼 뒤 값을 알 수 있다
   const useCdr = cdrTarget != null && isFinite(cdrTarget) && typeof ctx.win.cdr_cho === "number";
   // 같은 장착 상태를 여러 번 계산하지 않게 결과를 기억해 둔다
-  const memo = new Map();
-  let bestDps = -Infinity;   // 지금까지 계산한 조합 중 가장 높은 DPS (소켓을 더 맞춰 볼지 정할 때 쓴다)
-  const judge = g => {
-    const key = JSON.stringify(g);
+  // 점수 방식 (gear.js 의 evaluate mode). 찾기는 "delta"(바뀐 크리·극대만큼만 소켓 교체)로 해서 예전(1.3.7)과 같은 길로 찾고,
+  // 다듬기는 "climb"(그 뒤 크리·극대 소켓을 한 칸씩 더 옮겨 본 점수)로 한다. 결과로 보여 주는 값은 "wide"(±3칸 모두 따지기)
+  let phase = "delta";
+  const memos = { delta: new Map(), climb: new Map(), wide: new Map() };
+  const judgeAt = (g, mode) => {
+    const key = JSON.stringify(g), memo = memos[mode];
     let j = memo.get(key);
     if (!j) {
-      evals++;
-      const r = scorer.evaluate(g, false, bestDps / (1 + CLIMB_SKIP)), cdr = r.shifted.win.cdr_cho;
-      bestDps = Math.max(bestDps, r.value);
+      if (mode === "delta") evals++;
+      const r = scorer.evaluate(g, mode), cdr = r.shifted.win.cdr_cho;
       const short = useCdr ? Math.max(0, cdrTarget - cdr) : 0;
       j = { dps: r.value, cdr, short: short > 1e-9 ? short : 0, over: overTotal(r.real, r.setup, ctx.job, ctx.resist) };
       memo.set(key, j);
     }
     return j;
   };
-  const value = g => { const j = judge(g); return j.dps - CDR_PENALTY * j.short - OVER_PENALTY * j.over; };
+  const judge = g => judgeAt(g, phase);
+  const scoreOf = j => j.dps - CDR_PENALTY * j.short - OVER_PENALTY * j.over;
+  const value = g => scoreOf(judge(g));
   const lock = new Set(locked);
   // 정령석은 지금 낀 것을 입력했을 때만 바꿔 본다 (모르면 스탯창에서 빼 줄 수가 없다)
   const owned = new Set([...Object.values(now.avatar), ...Object.values(now.normal), now.wavatar, now.outfit].filter(Boolean));
@@ -651,28 +649,6 @@ function searchOne(ctx, now, start, { locked = [], cdrTarget = null, plans: keep
     if (r.v > cur + 1e-12) ({ g, v: cur } = r);
   }
 
-  // ----- 5) 마지막 후보 다시 매기기 -----
-  // 찾는 동안에는 크리·극대 소켓을 한 칸씩 옮겨 보는 빠른 방법만 쓴다. 지금까지 정확히 계산한 조합 중 점수가 높은 것들을
-  // 소켓을 넓게(크리·극대 각각 ±3칸 모두) 나눠 다시 계산해서 고른다 (두 방법은 거의 늘 같은 답이라 확인하는 몫이다)
-  const wideMemo = new Map();
-  const judgeWide = n => {
-    const key = JSON.stringify(n);
-    let j = wideMemo.get(key);
-    if (!j) {
-      const r = scorer.evaluate(n, true), cdr = r.shifted.win.cdr_cho;
-      const short = useCdr ? Math.max(0, cdrTarget - cdr) : 0;
-      j = { dps: r.value, cdr, short: short > 1e-9 ? short : 0, over: overTotal(r.real, r.setup, ctx.job, ctx.resist) };
-      wideMemo.set(key, j);
-    }
-    return j;
-  };
-  const scoreOf = j => j.dps - CDR_PENALTY * j.short - OVER_PENALTY * j.over;
-  const valueWide = n => scoreOf(judgeWide(n));
-  const finalists = [...memo].sort((a, b) => scoreOf(b[1]) - scoreOf(a[1])).slice(0, RERANK).map(([k]) => JSON.parse(k)).filter(validRings);
-  let wide = valueWide(g);
-  for (const n of finalists) { const v = valueWide(n); if (v > wide + 1e-12) { g = n; wide = v; } }
-  cur = value(g);
-
   // ----- 6) 정리: 바꿔도 점수가 같은 칸은 시작 상태(지금 것)로 되돌린다 -----
   const SAME_SCORE = 1e-9;   // 스탯이 같으면 점수 차이는 계산 오차뿐이다
   const graded = v => v.layer === "normal" && ATMA_GRADED.includes(v.slot);
@@ -688,6 +664,7 @@ function searchOne(ctx, now, start, { locked = [], cdrTarget = null, plans: keep
     return out;
   };
   let kept = 0;
+  const tidy = () => {
   for (let found = true; found; ) {
     found = false;
     const changed = vars.filter(isChanged);
@@ -712,8 +689,26 @@ function searchOne(ctx, now, start, { locked = [], cdrTarget = null, plans: keep
     const v = value(n);
     if (v >= cur - SAME_SCORE) { g = n; cur = Math.max(cur, v); }
   }
+  };
+  tidy();
 
-  const end = judgeWide(g), gain = realScorer.evaluate(g, true).value - 1;
+  // ----- 8) 다듬기: 크리·극대 소켓을 더 맞춘 점수로 -----
+  // 여기까지는 예전(1.3.7)과 같은 조합에 닿는다. 그 조합과, 찾는 동안 점수가 높았던 후보 RERANK 개를 소켓을 더 맞춘 점수로 다시 매겨
+  // 가장 좋은 것에서 다시 찾고(3) 정리한다(6·7). 점수가 오를 때만 바꾸므로 예전 조합보다 낮아지지 않는다
+  // (찾는 동안부터 이 점수를 쓰면 찾는 길이 달라져 더 나쁜 조합에서 멈추는 경우가 있었다)
+  if (polish) {   // polish: false 는 테스트에서 다듬기 전 결과와 비교할 때만
+  phase = "climb";
+  const settled = JSON.stringify(g), keptBefore = kept;
+  const finalists = [...memos.delta].sort((a, b) => scoreOf(b[1]) - scoreOf(a[1])).slice(0, RERANK).map(([k]) => JSON.parse(k)).filter(validRings);
+  cur = value(g);
+  for (const n of finalists) { const v = value(n); if (v > cur + 1e-12) { g = n; cur = v; } }
+  ({ g, v: cur } = climb(g, cur));
+  kept = 0;
+  tidy();
+  if (kept === 0 && JSON.stringify(g) === settled) kept = keptBefore;   // 다듬기에서 바뀐 게 없으면 앞 정리에서 둔 칸 수 그대로
+  }
+
+  const end = judgeAt(g, "wide"), gain = realScorer.evaluate(g, "wide").value - 1;
   return {
     gear: g, gain, cdr: end.cdr, cdrMet: end.short === 0, evals, plans: planCount, kept,
     over: end.over, overNow: overTotal(ctx.win, ctx.setup, ctx.job, ctx.resist), score: gain - OVER_PENALTY * end.over,
