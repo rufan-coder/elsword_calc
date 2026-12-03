@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="css/style.css">
-<meta name="build" content="ver.1.4.2">
+<meta name="build" content="ver.1.4.3">
 <script>
 // 배포 직후에는 브라우저에 새 파일과 예전 파일이 섞여 남을 수 있다 (js/build.js 참고).
 // 그 상태로 열려서 시작 중에 오류가 나면, 이 페이지가 쓰는 파일을 전부 새로 받아 딱 한 번만 다시 연다.
@@ -33,10 +33,14 @@
 <div class="wrap">
   <div class="lightbox" id="lightbox" hidden><img alt="" id="lightbox-img"></div>
   <header class="top">
-    <h1><span class="name">엘소드 스펙 계산기</span> <small class="credit">made by. 루판 · 문의 디코 <b>ru_fan</b></small></h1>
+    <div class="title">
+      <h1><span class="name">엘소드 스펙 계산기</span> <a class="ver" id="site-ver" href="#update" title="업데이트 내역"></a></h1>
+      <p class="credit">made by. 루판 · 문의 디코 <b>ru_fan</b></p>
+    </div>
     <nav class="menu" aria-label="메뉴">
       <a href="#spec" data-page="spec">스펙 계산</a>
       <a href="#gear" data-page="gear">악세 세팅</a>
+      <a href="#update" data-page="update">업데이트</a>
       <a href="#contact" data-page="contact" hidden>문의하기</a>
     </nav>
   </header>
@@ -329,6 +333,13 @@
   </main>
 
   <!-- 문의하기: js/ui/contact.js 의 CONTACT_URL(구글 시트 Apps Script 웹 앱)이 있을 때만 메뉴에 보인다 -->
+  <main class="page" id="page-update" hidden>
+    <section class="panel updates">
+      <h2>업데이트</h2>
+      <div id="update-list"></div>
+    </section>
+  </main>
+
   <main class="page" id="page-contact" hidden>
   <div class="cols">
     <div class="col">
