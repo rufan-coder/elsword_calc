@@ -354,7 +354,7 @@ function dps(win, job, resist, setup, fx, fixedRatio = 0) {
 }
 
 /**
- * 크리·극대 소켓 기준 (ctx.sockets): 장비로 크리·극대가 바뀌면, 바뀐 만큼 그 스탯의 마법석(6%)을 다른 마법석과 바꿔 본다.
+ * 크리·극대 소켓 기준 (ctx.sockets): 장비나 마을 버프로 크리·극대가 바뀌면, 바뀐 만큼 그 스탯의 마법석(6%)을 다른 마법석과 바꿔 본다.
  *   바꿔 볼 칸 수 = 0칸부터 바뀐 양 / 6% 를 반올림한 칸까지 (크리 +10% -> 최대 2칸: 크리 −12%, 사냥석이면 보뎀 +5%).
  *   그중 DPS가 가장 높은 칸 수로 바꾼다. 바꾸는 쪽이 그대로 두는 것보다 낮으면 바꾸지 않는다 (DPS가 같으면 적게 바꾼다).
  *   (지금 소켓이 크극 최적이 아니면, 예를 들어 극대가 넘쳐서 크리가 귀한 캐릭터는 크리를 빼는 게 손해일 수 있다)
@@ -479,8 +479,11 @@ export function gearScorer(ctx, beforeGear, { ignoreSets = null } = {}) {
     const dn = (fx.nebulon || 0) - (before.nebulon || 0), plan = dn && slotStones.length ? slotPlan(g, dn) : null, ndir = dn > 0 ? 1 : -1;
     const withSlots = w => plan ? shiftWindow(w, slotDelta(plan, ndir)).win : w;
     let real = shifted.win, swaps = [];
-    // 크리·극대 소켓 교체는 네블론 칸까지 넣은 DPS로 칸 수를 고른다
-    if (sockets && !exact) ({ real, swaps } = settleSockets(real, delta, sockets, w => dpsOf(withSlots(w))));
+    // 크리·극대 소켓 교체는 네블론 칸까지 넣은 DPS로 칸 수를 고른다.
+    // 마을 버프를 바꿔 크리·극대(스텟 합연산)가 달라졌으면 그만큼도 칸 수에 넣는다 (예: 온천 → 수색대원이면 크리·극대가 5%씩 빠져서 소켓으로 메워 본다)
+    const townDiff = k => (st0[`town_${k}`] || 0) - (setup[`town_${k}`] || 0);
+    const sockDelta = { ...delta, crit: (delta.crit || 0) + townDiff("crit"), maxi: (delta.maxi || 0) + townDiff("maxi") };
+    if (sockets && !exact) ({ real, swaps } = settleSockets(real, sockDelta, sockets, w => dpsOf(withSlots(w))));
     if (plan) {
       real = withSlots(real);
       swaps = swaps.concat(plan.map(p => ({ k: "slot", dir: ndir, name: p.name })));

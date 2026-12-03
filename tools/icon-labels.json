@@ -61,6 +61,12 @@
     { "file": "wavatar-weapon_avatar.png", "group": "wavatar", "slot": "weapon_avatar", "first": [31, 214],
       "names": ["팬텀 베일 미러", "베리타스 페르소나 미러", "아리에스 에이트라 미러", "그란디플로라 미러", "심연의 존재 미러"] },
     { "file": "outfit-outfit.png", "group": "outfit", "slot": "outfit", "first": [27, 214],
-      "names": ["베스마풍 공존의 축제 의상", "천하일미 덤플링 메이드 의상", "동방미식 덤플링 메이드 의상", "공존의 축제 엘리아노드 의상", "엘리오스의 고귀한 결투사 예복"] }
+      "names": ["베스마풍 공존의 축제 의상", "천하일미 덤플링 메이드 의상", "동방미식 덤플링 메이드 의상", "공존의 축제 엘리아노드 의상", "엘리오스의 고귀한 결투사 예복"] },
+    { "file": "artifice-presto-1.png", "icon": 39, "pitch": 57.78, "first": [41, 11],
+      "names": [["wavatar", "weapon_avatar", "아르티피스 프레스토 미러 (라비)"], ["armor", "hair", "아르티피스 프레스토 래빗 햇 (라비)"], ["armor", "hair", "아르티피스 프레스토 헤어 (라비)"],
+        ["armor", "top", "아르티피스 프레스토 상의 (라비)"], ["armor", "bottom", "아르티피스 프레스토 하의 (라비)"], ["armor", "gloves", "아르티피스 프레스토 장갑 (라비)"], ["armor", "shoes", "아르티피스 프레스토 신발 (라비)"],
+        ["avatar", "bottom", "아르티피스 프레스토 : 앤티크 래빗 테일 (라비)"], ["avatar", "arm", "아르티피스 프레스토 : 프롭 나이프 (라비)"], ["avatar", "face_low", "아르티피스 프레스토 : 매지션 타투 (라비)"]] },
+    { "file": "artifice-presto-2.png", "icon": 39, "first": [33, 13],
+      "names": [["avatar", "neck", "아르티피스 프레스토 : 기어 크라바트 (라비)"]] }
   ]
 }

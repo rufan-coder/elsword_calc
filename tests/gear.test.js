@@ -133,6 +133,21 @@ test("크리·극대 소켓 기준: 바뀐 만큼(6% 단위 반올림)까지 소
   assert.ok(Math.abs(r.win.crit - compare(exact, empty(), flower).win.crit) < 1e-12);   // 스탯창 표(소켓 반영 전)에는 오른 크리 그대로
 });
 
+test("크리·극대 소켓 기준: 마을 버프로 크리·극대가 바뀌어도 그만큼 소켓을 바꿔 본다", () => {
+  const sockets = { partners: [{ name: "사냥석 보뎀 2.5%", stats: { boss: 0.025 } }] };
+  const exact = { win: PICARO.win, job: PICARO.job, resist: PICARO.resist, setup: PICARO.setup, town: "온천 버프" }, withSock = { ...exact, sockets };
+  const to = town => Object.assign(emptyGear(), { town });
+  // 온천(크리·극대 5%) -> 수색대원(0%): 빠진 크리·극대를 사냥석 자리에 한 칸씩 메워 본다
+  const off = compareGear(exact, emptyGear(), to("수색대원의 결의")), on = compareGear(withSock, emptyGear(), to("수색대원의 결의"));
+  assert.deepEqual(on.swaps.map(s => [s.k, s.dir, s.name]), [["crit", 1, "사냥석 보뎀 2.5%"], ["maxi", 1, "사냥석 보뎀 2.5%"]]);
+  assert.ok(on.gain > off.gain + 0.005, `${on.gain} > ${off.gain}`);   // 이 캐릭터는 0.9%p 가까이 차이 난다 (예전에는 같았다)
+  // 크리·극대가 같은 버프끼리(온천 -> 엘 하우스)는 소켓을 그대로 둔다
+  const eh = compareGear(withSock, emptyGear(), to("엘 하우스(강화)"));
+  assert.deepEqual(eh.swaps, []);
+  near(eh.gain, compareGear(exact, emptyGear(), to("엘 하우스(강화)")).gain, 12);
+  near(compareGear(withSock, emptyGear(), to("온천 버프")).gain, 0, 12);   // 같은 버프면 그대로
+});
+
 // ----- 방어구 -----
 const EQ = (type, enh, ref, set = null) => ({ top: { type, enh, ref }, bottom: { type, enh, ref }, gloves: { type, enh, ref }, shoes: { type, enh, ref }, set });
 
