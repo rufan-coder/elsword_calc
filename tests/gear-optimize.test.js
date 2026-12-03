@@ -5,7 +5,7 @@ import { gearScorer, gearEffects, emptyGear, compareGear } from "../js/calc/gear
 import { buildSetup } from "../js/calc/buffs.js";
 import { resolve } from "../js/calc/stats.js";
 import { capOver } from "../js/calc/caps.js";
-import { ACCESSORIES, WEAPON_AVATARS, OPTIMIZE_SKIP_SETS, OPTIMIZE_SKIP_ITEMS, ANY_WEAPON_AVATARS, anyWeaponAvatar } from "../js/data/accessories.js";
+import { ACCESSORIES, WEAPON_AVATARS, OPTIMIZE_SKIP_SETS, OPTIMIZE_SKIP_ITEMS, ANY_WEAPON_AVATARS, anyWeaponAvatar, OPTIONAL_ITEMS, OUTFITS } from "../js/data/accessories.js";
 import { CLASS } from "../js/data/classes.js";
 import { near, PICARO } from "./helpers.js";
 
@@ -293,4 +293,15 @@ test("자동 찾기: 다듬기(소켓을 더 맞춘 점수)는 찾은 결과보�
       assert.ok(r.score >= before.score - 1e-9, `${job.name} ${r.town}: ${before.score} -> ${r.score}`);
     }
   }
+});
+
+test("자동 찾기: 현금 아이템(OPTIONAL_ITEMS)은 \"자동 찾기에 넣기\"를 끄면(skip) 추천하지 않고, 지금 낀 것이면 남긴다", () => {
+  const N = "모험가 성장 부스팅 투명 아바타";
+  assert.deepEqual(OPTIONAL_ITEMS, [N]);
+  assert.ok(OUTFITS.some(o => o.name === N));
+  assert.equal(optimizeGear(ctx, NOW).gear.outfit, N);                    // 넣으면 추천된다 (이 캐릭터에서는)
+  const off = optimizeGear(ctx, NOW, { skip: OPTIONAL_ITEMS });
+  assert.notEqual(off.gear.outfit, N);                                    // 빼면 다른 한 벌
+  assert.ok(off.gain > 0);
+  assert.equal(optimizeGear(ctx, Object.assign({}, NOW, { outfit: N }), { skip: OPTIONAL_ITEMS }).gear.outfit, N);   // 지금 낀 것이면 그대로 둘 수 있다
 });

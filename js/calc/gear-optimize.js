@@ -93,9 +93,12 @@ const prune = list => list.filter((b, i) => !list.some((a, j) => j !== i && domi
 // ----- 칸 (변수) -----
 // group: "avatar" (아바타 악세 + 무기 아바타) | "normal" (일반 악세) | "wear" (한 벌, 5셋) | "element" (아트마 속성)
 
-/** owned: 지금 끼고 있는 아이템 이름. 추천하지 않는 아이템(OPTIMIZE_SKIP_ITEMS)도 지금 낀 것이면 후보에 남긴다 */
-function variables(atkType, battle, owned = new Set()) {
-  const vars = [], allowed = name => !OPTIMIZE_SKIP_ITEMS.has(name) || owned.has(name);
+/**
+ * owned: 지금 끼고 있는 아이템 이름. 추천하지 않는 아이템(OPTIMIZE_SKIP_ITEMS)도 지금 낀 것이면 후보에 남긴다
+ * skip : 이번 찾기에서 뺄 아이템 이름 (화면에서 고른 것. 지금 낀 것이면 남긴다)
+ */
+function variables(atkType, battle, owned = new Set(), skip = new Set()) {
+  const vars = [], allowed = name => !(OPTIMIZE_SKIP_ITEMS.has(name) || skip.has(name)) || owned.has(name);
   for (const layer of ["avatar", "normal"]) {
     for (const key of ACC_SLOTS.map(s => s.key).concat(layer === "normal" ? ["ring2"] : [])) {
       const slot = key === "ring2" ? "ring" : key;
@@ -260,6 +263,7 @@ function bestPlans(slots, groups, limit, keep) {
  * opts   : { locked: 고정할 칸 이름 목록 (LOCKABLE 참고. "town" 이면 마을 버프도 그대로), towns: 따져 볼 마을 버프 (기본 townsToTry),
  *            start: 찾기 시작할 장착 상태 (없으면 now). 고정한 칸은 이 상태의 것을 그대로 둔다 (lockFrom 으로 만든다),
  *            cdrTarget: 지킬 초월 쿨감 (0.32 = 32%, 없으면 null),
+ *            skip: 후보에서 뺄 아이템 이름 목록 (화면의 "자동 찾기에 넣기"를 끈 OPTIONAL_ITEMS. 지금 낀 것이면 남긴다),
  *            plans: 정확히 계산해 볼 계획 수, rounds: 마지막에 무작위로 흔들어 볼 횟수, kicks: 한 번에 흔드는 최대 개수, seed }
  * 반환   : { gear, gain, score, over, overNow, cdr, cdrMet, evals, plans, kept, byTown }
  *            gear: 찾은 장착 상태 (gear.town = 바꿀 마을 버프, 지금 그대로면 null), gain: 지금 대비 DPS 변화,
@@ -303,7 +307,7 @@ export function sortByTown(list) {
 }
 
 /** 마을 버프 하나(start.town)로 찾는다. 기준(지금 대비)은 언제나 now 와 스펙 계산의 마을 버프다 */
-function searchOne(ctx, now, start, { locked = [], cdrTarget = null, plans: keep = 30, rounds = 4, kicks = 1, seed = 1, polish = true } = {}) {
+function searchOne(ctx, now, start, { locked = [], cdrTarget = null, plans: keep = 30, rounds = 4, kicks = 1, seed = 1, polish = true, skip = [] } = {}) {
   const atkType = ctx.job ? ctx.job.type : "물리";
   // 오래된 세트는 세트 효과를 세지 않고 찾는다 (새로 맞추지 않게). 지금 이미 켜져 있는 세트는 실제로 쓰는 것이라 센다
   const nowSets = new Set(gearEffects(now, atkType, now.avatarSets).sets.map(x => x.name));
@@ -336,7 +340,7 @@ function searchOne(ctx, now, start, { locked = [], cdrTarget = null, plans: keep
   const lock = new Set(locked);
   // 정령석은 지금 낀 것을 입력했을 때만 바꿔 본다 (모르면 스탯창에서 빼 줄 수가 없다)
   const owned = new Set([...Object.values(now.avatar), ...Object.values(now.normal), now.wavatar, now.outfit].filter(Boolean));
-  const all = variables(atkType, ctx.setup.glitter_battle, owned), vars = all.filter(v => !lock.has(v.key) && !(v.key === "spirit" && now.spirit == null));
+  const all = variables(atkType, ctx.setup.glitter_battle, owned, new Set(skip)), vars = all.filter(v => !lock.has(v.key) && !(v.key === "spirit" && now.spirit == null));
   const byKey = new Map(all.map(v => [v.key, v]));
   const elementVar = vars.find(v => v.key === "element");
   /** 속성 후보. 지금 속성을 맨 앞에 둬서, 효과가 같은 속성(유수·화염)끼리는 괜히 바꾸라고 하지 않게 한다 */

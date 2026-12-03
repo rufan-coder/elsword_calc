@@ -12,7 +12,7 @@ test("악세 데이터: 시트에서 옮긴 개수 (거의 안 쓰는 10개는 �
   assert.equal(ACCESSORIES.length, 153 + avatarIn.reduce((n, u) => n + u.avatar.items.length, 0));
   assert.equal(WEAPON_AVATARS.length, 23 + avatarIn.length);
   assert.equal(Object.keys(ARMOR_AVATARS).length, 23 + armorIn.length);
-  assert.equal(OUTFITS.length, 7);
+  assert.equal(OUTFITS.length, 8);   // 모험가 성장 부스팅 투명 아바타 (기간제) 포함
 });
 
 test("악세 데이터: 모든 부위에 아바타 악세와 일반 악세가 있다", () => {

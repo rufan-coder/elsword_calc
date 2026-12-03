@@ -281,6 +281,8 @@ export const OUTFITS = [
   { name: "베스마풍 공존의 축제 의상", stats: { patk: 25, matk: 25, maxi: 0.03, aspd: 0.03, add: 0.02 } },
   { name: "천하일미 덤플링 서번트 의상", stats: { patk: 25, matk: 25, crit: 0.03, polar: 0.03 } },
   { name: "동방미식 덤플링 서번트 의상", stats: { patk: 25, matk: 25, maxi: 0.03, adapt: 0.03 } },
+  // 기간제 (2026-12 다시 판매). ver.1.1.3 에서 뺐다가 판매하는 동안 다시 넣었다. 판매가 끝나면 빼도 된다 (시트 ver.3.0.19·3.0.25 수치)
+  { name: "모험가 성장 부스팅 투명 아바타", stats: { patk: 30, matk: 30, crit: 0.05, maxi: 0.05, aspd: 0.05, all_skill: 0.04 } },
 ];
 
 /**
@@ -370,6 +372,12 @@ export function anyWeaponAvatar(name) {
 }
 
 export const OPTIMIZE_SKIP_ITEMS = new Set(["블러디 나이트메어 무기", "세크리드 나이츠 무기", "아이테르 노블리타스 무기"]);
+
+/**
+ * 자동 찾기에 넣을지 악세 세팅 화면에서 고르는 아이템 (현금으로 사는 것 등. 처음엔 빼 둔다).
+ * 빼 둔 것도 지금 낀 것이면 후보에 남긴다 (OPTIMIZE_SKIP_ITEMS 와 같다)
+ */
+export const OPTIONAL_ITEMS = ["모험가 성장 부스팅 투명 아바타"];
 
 export const OPTIMIZE_SKIP_SETS = new Set([
   "엠파이어 레인", "비룡승운", "트루비용 어셈블", "블러디 나이트메어", "아이테르 노블리타스", "녹스 웨나토르", "드리밍 오토마타",

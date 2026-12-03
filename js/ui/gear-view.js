@@ -2,7 +2,7 @@
 // 캐릭터 창 스크린샷을 올리면 아이콘을 알아봐서 "지금" 칸을 채운다.
 
 import { $, esc, signed, trimPct } from "./dom.js";
-import { ACC_SLOTS, ACCESSORIES, NEW_ACCESSORIES, ARMOR_AVATARS, WEAPON_AVATARS, ANY_WEAPON_AVATARS, OUTFITS, WEAPONS, ATMA, AVATAR_SET_LIMIT } from "../data/accessories.js";
+import { ACC_SLOTS, ACCESSORIES, NEW_ACCESSORIES, ARMOR_AVATARS, WEAPON_AVATARS, ANY_WEAPON_AVATARS, OUTFITS, WEAPONS, ATMA, AVATAR_SET_LIMIT, OPTIONAL_ITEMS } from "../data/accessories.js";
 import { ICONS } from "../data/icons.js";
 import { compareGear, emptyGear, STAT_NAMES, IGNORED, EQUIP_PARTS, equipCartridges, hasAtmaLines } from "../calc/gear.js";
 import { LINE_SLOTS, LINE_COUNT, lineKinds, lineLabel } from "../data/atma-lines.js";
@@ -427,6 +427,8 @@ function slotStone() {
   const stone = SWAP_STONES.find(x => x.key === $("gear-socket-stone").value) || SWAP_STONES.find(x => x.key === SWAP_DEFAULT);   // 교체 X여도 네블론 칸 후보는 사냥석
   return { name: stone.name, stats: stone.stats };
 }
+/** "자동 찾기에 넣기"에 체크한 아이템 (OPTIONAL_ITEMS 중). 처음엔 모두 빼 둔다 */
+const readOptIn = () => [...document.querySelectorAll("#gear-optin input[data-optin]")].filter(e => e.checked).map(e => e.dataset.optin);
 /** 아트마 시줌 탭(스펙 계산)에서 크리·극대 소켓 대신 끼워 볼 마법석 ("소켓 교체 기준". "교체 X"면 null) */
 export function socketPartner() {
   return socketRule() ? slotStone() : null;
@@ -619,7 +621,7 @@ const DEFAULT_WEAPON = "사룡무";
 
 /** 지금 악세 세팅을 저장할 글 (saveGear 가 저장하는 그대로. 다른 탭이 쓴 값이 이 탭과 같은지 볼 때도 쓴다) */
 export function gearSaveText() {
-  const s = { v: 2, sel: Object.fromEntries(allSelects().map(e => [e.id, e.value])), avatarSets: nowAvatarSets, nextAvatarSets, locks: readLocks(), lockVersion: LOCK_VERSION, cdrTarget: $("gear-cdr-target").value, socketStone: $("gear-socket-stone").value, applySockets };
+  const s = { v: 2, sel: Object.fromEntries(allSelects().map(e => [e.id, e.value])), avatarSets: nowAvatarSets, nextAvatarSets, locks: readLocks(), lockVersion: LOCK_VERSION, cdrTarget: $("gear-cdr-target").value, socketStone: $("gear-socket-stone").value, applySockets, optIn: readOptIn() };
   return JSON.stringify(s);
 }
 function saveGear() {
@@ -653,6 +655,7 @@ function loadGear() {
     if (s.ckbSockets === false || s.socketStone === SWAP_NONE) $("gear-socket-stone").value = SWAP_NONE;
     else if (SWAP_STONES.some(x => x.key === s.socketStone)) $("gear-socket-stone").value = s.socketStone;
     applySockets = s.applySockets === true;
+    if (Array.isArray(s.optIn)) for (const e of document.querySelectorAll("#gear-optin input[data-optin]")) e.checked = s.optIn.includes(e.dataset.optin);
   } catch (e) { /* 못 읽으면 처음 상태로 */ }
   return restored;
 }
@@ -760,6 +763,7 @@ async function fillFromShot(file, onChange) {
 export function initGear(onChange) {
   buildTables();
   $("gear-socket-stone").innerHTML = SWAP_STONES.map(x => `<option value="${x.key}">${esc(x.name)}</option>`).join("") + `<option value="${SWAP_NONE}">교체 X</option>`;
+  $("gear-optin").innerHTML = OPTIONAL_ITEMS.map(n => `<label><input type="checkbox" data-optin="${esc(n)}"> ${esc(n)}</label>`).join("");
   $("gear-socket-stone").value = SWAP_DEFAULT;
   $("gear-now-weapon-weapon").value = DEFAULT_WEAPON;
   const restored = loadGear();
@@ -798,6 +802,7 @@ export function initGear(onChange) {
     if (!lastCtx || !hasWindow(lastCtx.win)) { st.textContent = "먼저 스펙 계산에 스탯창 값을 넣어 주세요. 그 값으로 DPS를 계산해서 찾아요."; return; }
     btn.disabled = true;
     const ctx = lastCtx, now = readGear("now"), next = readGear("next"), locked = readLocks(), target = cdrTarget(ctx.win);
+    const skip = OPTIONAL_ITEMS.filter(n => !readOptIn().includes(n));   // "자동 찾기에 넣기"를 끈 것은 후보에서 뺀다 (지금 낀 것이면 남긴다)
     const start = lockFrom(now, next, locked);   // 고정한 칸은 "바꿔 보기"에 고른 것 (그대로면 지금 것)
     const lockChanged = JSON.stringify(start) !== JSON.stringify(lockFrom(now, now, locked));
     const towns = townsToTry(ctx, locked, start), results = [];
@@ -807,7 +812,7 @@ export function initGear(onChange) {
       for (let i = 0; i < towns.length; i++) {
         st.textContent = towns.length > 1 ? `찾는 중이에요… (마을 버프 ${i + 1}/${towns.length}: ${towns[i] || ctx.town})` : "찾는 중이에요…";
         await new Promise(r => setTimeout(r, 30));
-        const r = optimizeGear(ctx, now, { locked, cdrTarget: target, towns: [towns[i]], equip: next.equip, start });   // 방어구는 바꿔 보기 것으로
+        const r = optimizeGear(ctx, now, { locked, cdrTarget: target, towns: [towns[i]], equip: next.equip, start, skip });   // 방어구는 바꿔 보기 것으로
         results.push(r.byTown[0]);
         results[results.length - 1].plans = r.plans;
       }
@@ -850,6 +855,7 @@ export function initGear(onChange) {
     saveGear(); onChange();
   });
   $("gear-cdr-target").addEventListener("input", saveGear);
+  $("gear-optin").addEventListener("change", saveGear);
   $("gear-socket-stone").addEventListener("change", () => { saveGear(); onChange(); });
   $("gear-reset-next").addEventListener("click", () => {
     for (const e of allSelects()) if (e.id.startsWith("gear-next-") && [...e.options].some(o => o.value === SAME)) e.value = SAME;
