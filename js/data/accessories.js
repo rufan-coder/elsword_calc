@@ -421,17 +421,21 @@ export const SPIRIT_STONES = {
  */
 export const UPCOMING = [
   {
-    name: "아르티피스 프레스토",   // 2026-12-03 업데이트 (레어 아바타 + 하의·팔·얼굴(하)·목걸이 아바타 악세)
-    armor: { hair: null, top: null, bottom: null, gloves: null, shoes: null, set: null },
+    name: "아르티피스 프레스토",   // 2026-12-03 업데이트 (레어 아바타 + 하의·팔·얼굴(하)·목걸이 아바타 악세). 수치를 다 채워서 목록에 들어가 있다
+    armor: {
+      hair: { patk: 50, matk: 50, crit: 0.025, maxi: 0.025 }, top: { patk: 50, matk: 50, maxi: 0.05 }, bottom: { patk: 50, matk: 50, crit: 0.05 },
+      gloves: { patk: 50, matk: 50, maxi: 0.04 }, shoes: { patk: 50, matk: 50, crit: 0.04 },
+      set: { 2: { crit: 0.06, add: 0.05 }, 4: { polar: 0.05 }, 5: { hp_over: 0.05, hp_under: 0.05, hp100: 0.05 } },
+    },
     avatar: {
-      weapon: null,
+      weapon: { patk: 200, matk: 200, hp100: 0.05 },
       items: [
-        { slot: "bottom", name: null, stats: null },     // 하의
-        { slot: "arm", name: null, stats: null },        // 팔
-        { slot: "face_low", name: null, stats: null },   // 얼굴(하)
-        { slot: "neck", name: null, stats: null },       // 목걸이
+        { slot: "bottom", name: "아르티피스 프레스토 : 앤티크 래빗 테일", stats: { patk: 30, matk: 30, adapt: 0.02 } },
+        { slot: "arm", name: "아르티피스 프레스토 : 프롭 나이프", stats: { patk: 30, matk: 30, add: 0.02 } },
+        { slot: "face_low", name: "아르티피스 프레스토 : 매지션 타투", stats: { patk: 30, matk: 30, hp100: 0.02 } },
+        { slot: "neck", name: "아르티피스 프레스토 : 기어 크라바트", stats: { patk: 50, matk: 50, polar: 0.02, hp100: 0.03 } },
       ],
-      set: null,
+      set: { 2: { polar: 0.05, add: 0.05 }, 3: { hp_over: 0.1, hp_under: 0.1 } },
     },
   },
 ];

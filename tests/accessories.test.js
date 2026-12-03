@@ -43,6 +43,18 @@ test("악세 데이터: 시트 값과 같다", () => {
   assert.deepEqual(SETS["팬텀 베일"].stages[5], { hp_over: 0.1, hp_under: 0.1 });
 });
 
+test("아르티피스 프레스토: 2026-12-03 업데이트 수치가 목록에 들어가 있다", () => {
+  assert.deepEqual(UPCOMING_ADDED.filter(n => n.startsWith("아르티피스 프레스토")), ["아르티피스 프레스토", "아르티피스 프레스토 무악"]);
+  assert.deepEqual(ARMOR_AVATARS["아르티피스 프레스토"].hair, { patk: 50, matk: 50, crit: 0.025, maxi: 0.025 });
+  assert.deepEqual(ARMOR_AVATARS["아르티피스 프레스토"].top, { patk: 50, matk: 50, maxi: 0.05 });
+  assert.deepEqual(SETS["아르티피스 프레스토"], { kind: "armor", stages: { 2: { crit: 0.06, add: 0.05 }, 4: { polar: 0.05 }, 5: { hp_over: 0.05, hp_under: 0.05, hp100: 0.05 } } });
+  assert.deepEqual(WEAPON_AVATARS.find(w => w.name === "아르티피스 프레스토 무기"), { name: "아르티피스 프레스토 무기", set: "아르티피스 프레스토 무악", stats: { patk: 200, matk: 200, hp100: 0.05 } });
+  const items = ACCESSORIES.filter(a => a.set === "아르티피스 프레스토 무악").map(a => [a.slot, a.layer, a.name.split(" : ")[1]]);
+  assert.deepEqual(items, [["bottom", "avatar", "앤티크 래빗 테일"], ["arm", "avatar", "프롭 나이프"], ["face_low", "avatar", "매지션 타투"], ["neck", "avatar", "기어 크라바트"]]);
+  assert.deepEqual(find("아르티피스 프레스토 : 기어 크라바트").stats, { patk: 50, matk: 50, polar: 0.02, hp100: 0.03 });
+  assert.deepEqual(SETS["아르티피스 프레스토 무악"].stages, { 2: { polar: 0.05, add: 0.05 }, 3: { hp_over: 0.1, hp_under: 0.1 } });
+});
+
 test("아트마: 다섯 부위에 아트마 악세가 있고, 초목은 곱연 크뎀 30% · 크리 -6%", () => {
   for (const slot of ATMA.pieces) assert.ok(ACCESSORIES.some(a => a.atma && a.slot === slot && a.layer === "normal"), slot);
   assert.equal(ATMA.sets["초목의 아트마"].cd_mult.유니크, 0.30);
