@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { resolve } from "../js/calc/stats.js";
+import { resolve, dpsIndex } from "../js/calc/stats.js";
+import { CLASS } from "../js/data/classes.js";
 import { compare } from "../js/calc/compare.js";
 import { near, PICARO } from "./helpers.js";
 
@@ -81,4 +82,17 @@ test("최종 데미지: 다른 최종 데미지와 곱해져서 DPS가 그대로
   near(f3.gain, 0.03, 12);
   near(back.gain, 0, 12);
   near(compare({}, [{ name: "최종", kind: "final", value: 0.05 }])[0].gain, 0.05, 12);
+});
+
+test("크뎀 옵션은 크리 시 피해 배율도 같이 받는다 (스탯창 크뎀에 더하고 다시 계산한 것과 같다)", () => {
+  const { win, resist, setup } = PICARO;
+  for (const [name, job] of Object.entries(CLASS)) {
+    const base = resolve(win, job, resist, setup);
+    const [r] = compare(base, [{ name, kind: "crit_dmg", value: 0.01 }]);
+    near(r.gain, dpsIndex(resolve({ ...win, crit_dmg: win.crit_dmg + 0.01 }, job, resist, setup)) / dpsIndex(base) - 1, 12);
+  }
+  // 엑시투스(크리 시 피해 22.08%): 크뎀 1%는 실제 크뎀 1.2208%p
+  const job = CLASS["엑시투스"], base = resolve(win, job, resist, setup);
+  const [r] = compare(base, [{ name: "크뎀", kind: "crit_dmg", value: 0.01 }]);
+  near(r.gain, dpsIndex({ ...base, crit_dmg: base.crit_dmg + 0.012208 }) / dpsIndex(base) - 1, 12);
 });

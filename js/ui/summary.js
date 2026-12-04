@@ -45,6 +45,8 @@ function aspdMaxText(need, needNormal) {
   if (needNormal != null && Math.abs(needNormal - need) < 5e-5) return `스탯창 ${aspdWinText(need)}면 최대`;
   return `스탯창 ${aspdWinText(need)}면 최대 (격려 중, 평소엔 ${needNormal == null ? `${aspdWinText(ASPD.window_cap)}여도 못 닿아요` : aspdWinText(needNormal)})`;
 }
+/** 초목일 때 바꿀 소켓: "사냥석 → 크리 4칸" (음수면 크리 → 사냥석) */
+const slotText = (stone, n) => n > 0 ? `${stone} → 크리 ${n}칸` : n < 0 ? `크리 → ${stone} ${-n}칸` : `${stone} 그대로`;
 /** parts: [이름, 값 글자, 툴팁] 목록. 값이 0인 항목은 미리 빼고 넘긴다 */
 function partsHtml(parts, note = PARTS_NOTE) {
   const items = parts.filter(Boolean).map(([label, value, tip]) => `<span${tip ? ` class="src" title="${esc(tip)}"` : ""}>${label} ${value}</span>`);
@@ -146,10 +148,12 @@ export function renderSummary(ctx) {
         ...on("mult").map(s => [s.name, times(s.v)]),   // 전직 곱연 패시브는 설명(밑줄) 없이 적는다. 켜고 끄는 것은 아래 버튼에 설명이 있다
         ["격려", times(ASPD.encourage) + " (격려 중)"]], ASPD_NOTE, seg, toggles]);
   }
-  // 초목: 크뎀 곱연산 30%를 얻고 보뎀 한 칸을 뺐을 때. "사냥석 뺀 기준/힘트마 뺀 기준"
+  // 초목: 사냥석/힘트마와 크리 소켓을 초목·지금 각각 가장 좋게 맞춘 상태끼리 비교 (js/calc/chomok.js). "사냥석 기준/힘트마 기준"
   const chomok = (setup.item_cd || []).some(x => x.slot === "atma" && x.name === "초목의 아트마") ? null : chomokGain(win, job, resist, setup);   // 이미 초목이면 안 보여 준다
-  if (chomok) tiles.push(["초목 효율", `${fmt(chomok.hunt)}/${fmt(chomok.atma)}`, "사냥석 -> 크리 / 힘트마 -> 크리", "chomok",
-    "크뎀 곱연산 30%를 얻고 보뎀 사냥석(2.5%) 또는 힘트마(3%) 한 칸을 뺐을 때의 DPS 상승률"]);
+  if (chomok) tiles.push(["초목 효율", `${fmt(chomok.hunt)}/${fmt(chomok.atma)}`,
+    `사냥석/힘트마를 크리로 최적화한 값이에요<br>초목이면 ${slotText("사냥석", chomok.slots.hunt)} / ${slotText("힘트마", chomok.slots.atma)}`, "chomok",
+    "초목의 아트마(크뎀 곱연산 30%, 크리 -6%)를 꼈을 때와 지금을 각각 사냥석(2.5%) 또는 힘트마(3%) ↔ 크리 6% 소켓을 가장 좋게 맞춘 상태끼리 비교한 DPS 상승률. " +
+    "칸 수는 지금보다 바꿀 칸이고, 초목의 크리 -6%를 메우는 칸도 들어가요. 유수(최종 데미지 20%)보다 높으면 초목이 나아요"]);
   const html = tiles.length
     ? tiles.map(t => `<div class="tile${t[3] ? " " + t[3] : ""}"${t[4] ? ` title="${t[4]}"` : ""}>` +
         (t[7] ? `<div class="k with-seg"><span>${t[0]}</span>${t[7]}</div>` : `<div class="k">${t[0]}</div>`) + `<div class="v">${t[1]}</div>` +

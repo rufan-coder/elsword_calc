@@ -43,6 +43,8 @@ export function applyOption(base, delta) {
     // 곱연 크뎀: 기본 크뎀 150%에 곱하는 배율이 (1+v)배가 된다
     else if (k === "final") s.final_mult = (s.final_mult || 1) * (1 + v);
     else if (k === "cd_mult") { s.crit_dmg += 1.5 * (s.cd_base_prod || 1) * v * (s.cd_final_mult || 1); s.cd_base_prod = (s.cd_base_prod || 1) * (1 + v); }
+    // 합연 크뎀: 스탯창 크뎀에 더해지므로 크리 시 피해 배율(resolve 의 cd_final_mult)을 같이 받는다
+    else if (k === "crit_dmg") s.crit_dmg = (s.crit_dmg || 0) + v * (s.cd_final_mult || 1);
     else s[k] = (s[k] || 0) + v;
   }
   return s;
