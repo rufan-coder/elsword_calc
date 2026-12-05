@@ -3,6 +3,9 @@
 //   node tools/build-icons.mjs <스크린샷 폴더>
 //
 // 스크린샷 폴더에는 tools/icon-labels.json 의 file 이름대로 리포트 스크린샷(PNG)이 있어야 한다.
+// 스크린샷은 리포트의 folder(없으면 캐릭터 이름) 폴더에서 먼저 찾고(<스크린샷 폴더>/엘소드/엘소드_얼상.png), 없으면 스크린샷 폴더 바로 아래에서 찾는다.
+// 일반 악세는 캐릭터와 상관없이 아이콘이 같아서 "공용" 폴더에 둔다 (folder: "공용").
+// 레어 아바타·무기 아바타·한 벌은 캐릭터마다 아이콘 그림이 달라서 캐릭터별 리포트를 넣는다. 리포트의 character 가 없으면 맨 위 character.
 // 폴더에 없는 스크린샷은 지금 js/data/icons.js 의 줄을 그대로 둔다 (새 아이템 스크린샷만 넣고 돌려도 된다).
 // 리포트마다 icon(아이콘 크기)·pitch(줄 간격)를 따로 줄 수 있고, 한 장에 여러 부위가 섞였으면 names 에 [묶음, 부위, 이름]을 적는다.
 // 캐릭터 창처럼 칸이 흩어진 스크린샷은 names 대신 cells 에 [묶음, 부위, 이름, x, y, 크기]를 적는다 (크기는 js/ocr/equip-window.js 의 칸 크기).
@@ -65,14 +68,14 @@ const has = (group, slot, id, f) => rows.some(x => x[0] === group && x[1] === sl
 let kept = 0, missing = 0;
 const used = new Set();   // 그대로 둔 지금 기준표의 줄 (번호)
 for (const r of labels.reports) {
-  const path = join(folder, r.file), img = existsSync(path) ? readPng(path) : null;
+  const path = [join(folder, r.folder || r.character || labels.character, r.file), join(folder, r.file)].find(p => existsSync(p)), img = path ? readPng(path) : null;
   const icon = r.icon || labels.icon, pitch = r.pitch || labels.pitch;
   if (!img) missing++;
   const list = r.cells
     ? r.cells.map(([g, s, n, x, y, size]) => ({ entry: [g, s, n], box: { x, y, w: size, h: size } }))
     : r.names.map((entry, i) => ({ entry, box: { x: r.first[0], y: r.first[1] + pitch * i, w: icon, h: icon } }));
   list.forEach(({ entry, box }) => {
-    if (entry == null) return;   // 데이터에서 뺀 아이템의 줄
+    if (entry == null || (Array.isArray(entry) && entry[2] == null)) return;   // 데이터에 없는(뺀) 아이템의 줄
     const [group, rawSlot, display] = Array.isArray(entry) ? entry : [r.group, r.slot, entry];
     const slot = rawSlot === "ring2" ? "ring" : rawSlot;
     const [id, element] = resolveName(group, slot, display);
@@ -89,13 +92,15 @@ for (const r of labels.reports) {
   });
 }
 
+const characters = [...new Set(labels.reports.map(r => r.character || labels.character))];
 const out = `// 자동으로 만든 파일이다 (node tools/build-icons.mjs). 직접 고치지 말고 tools/icon-labels.json 을 고쳐 다시 만든다.
 //
-// 아이템 아이콘 기준표. 게임의 모험가 장비 리포트(${labels.character}) 스크린샷에서 아이콘을 잘라 특징값으로 바꾼 것이다 (js/ocr/icons.js).
+// 아이템 아이콘 기준표. 게임의 모험가 장비 리포트(${characters.join(", ")}) 스크린샷에서 아이콘을 잘라 특징값으로 바꾼 것이다 (js/ocr/icons.js).
+// 같은 아이템이 캐릭터마다 그림이 다르면 줄이 여러 개다 (가장 닮은 줄로 맞춘다).
 // 한 줄: [묶음, 부위, 데이터 이름, 특징값(base64), 아트마 속성]
 //   묶음 avatar(아바타 악세) | normal(일반 악세) | armor(레어 아바타, 이름 = 세트) | wavatar(무기 아바타) | outfit(한 벌 아바타)
 
-export const ICON_CHARACTER = ${JSON.stringify(labels.character)};
+export const ICON_CHARACTERS = ${JSON.stringify(characters)};
 export const ICONS = [
 ${rows.map(r => "  " + JSON.stringify(r)).join(",\n")},
 ];

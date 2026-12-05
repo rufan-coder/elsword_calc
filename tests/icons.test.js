@@ -89,3 +89,12 @@ test("캐릭터 창: 칸은 아바타 악세 11, 일반 악세 12, 한 벌 1, �
   const cells = equipCells({ x: 500, y: 700, scale: 1 }), count = g => cells.filter(c => c.group === g).length;
   assert.deepEqual([count("avatar"), count("normal"), count("outfit"), count("armor"), count("wavatar")], [11, 12, 1, 5, 1]);
 });
+
+test("아이콘 기준표: 캐릭터마다 그림이 다른 레어 아바타는 캐릭터별 줄이 있다", async () => {
+  const { ICON_CHARACTERS } = await import("../js/data/icons.js");
+  for (const c of ["라비", "엘소드", "아이샤", "레나", "레이븐", "이브", "청", "아라", "엘리시스"]) assert.ok(ICON_CHARACTERS.includes(c), c);
+  for (const slot of ["hair", "top", "bottom", "gloves", "shoes"]) {
+    const n = ICONS.filter(([g, s, id]) => g === "armor" && s === slot && id === "베리타스 페르소나").length;
+    assert.ok(n >= ICON_CHARACTERS.length, `${slot}: ${n}`);   // 캐릭터마다 적어도 한 줄
+  }
+});
