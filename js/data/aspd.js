@@ -1,4 +1,4 @@
-// 전직별 동작 속도 패시브·버프. 사용자가 정리한 표("엘소드 동작속도 패시브/버프 데이터", 2026.11, 2026.12.04 갱신: 레버넌트·키림 추가, 곱연 확정) 그대로.
+// 전직별 동작 속도 패시브·버프. 사용자가 정리한 표("엘소드 동작속도 패시브/버프 데이터", 2026.11, 2026.12.04 갱신: 레버넌트·키림 추가, 곱연 확정, 2026.12.07 갱신: 아인 강신 3단계 추가) 그대로.
 // DPS에는 넣지 않고 실전 수치의 동작 속도에만 쓴다. 계산식은 js/data/buffs.js 의 ASPD 참고.
 //
 // 한 줄: { classes: 적용 전직, name: 스킬 이름, v: 수치(0.10 = 10%), kind, dur: 유지, note: 비고, toggle, defaultOn, guess }
@@ -70,6 +70,7 @@ export const ASPD_SKILLS = [
   { classes: one("미네르바"), name: "해방된 의지 : 프레이아", v: 0.08, kind: "flat", dur: "상시" },
   { classes: one("프라임 오퍼레이터"), name: "G-익스텐션", v: 0.10, kind: "flat", dur: "상시" },
   { classes: AIN, name: "권능:순환모드", v: 0.15, kind: "mult", dur: "상시", toggle: true, defaultOn: false, note: "[권능: 순환모드] 상태일 때만 발동" },
+  { classes: AIN, name: "강신 3단계", v: 0.10, kind: "mult", dur: "상시", note: "3단계 각성일 때 발동 (상시)" },
   { classes: one("리히터"), name: "중재자", v: 0.10, kind: "mult", dur: "상시", toggle: true, defaultOn: false, note: "[권능: 창조마법] 상태일 때만 발동" },
   { classes: one("블루헨"), name: "선한 영향력", v: 0.10, kind: "mult", dur: "60초", note: "녹힐 버프 ([에델아이트:빌레] 소모 시 발동)" },
   { classes: one("헤르셔"), name: "공허의 절대자", v: 0.06, kind: "dim", dur: "상시" },
