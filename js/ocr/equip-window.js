@@ -4,6 +4,8 @@
 // 비슷한 하늘색 버튼(던전 시작 등)과 헷갈리지 않게, 버튼 위쪽 같은 자리에 창의 파란 제목 표시줄이 있는지도 확인한다.
 // 칸 위치는 모두 버튼 모서리에서 잰 거리이고, 화면 크기에 따라 창 크기가 달라지면 버튼 폭으로 배율을 구해 맞춘다.
 
+import { matchCell, isEmptySlot, KEEP_BACKGROUND, MAX_DISTANCE } from "./icons.js";
+
 const BUTTON_WIDTH = 160;
 
 // 아래 좌표는 모두 1920x1080 기준, 버튼 왼쪽 위 모서리에서의 거리 (x, y, 칸 크기)
@@ -82,3 +84,28 @@ export function equipCells(win) {
   cells.push({ group: "wavatar", slot: "weapon_avatar", box: at(WEAPON_AVATAR.x, WEAPON_AVATAR.y, WEAPON_AVATAR.cell, WEAPON_AVATAR.pad) });
   return cells;
 }
+
+/**
+ * 스크린샷에서 캐릭터 창의 장비 칸을 읽는다. 창이 없으면 null.
+ * refs: 아이콘 기준표 [{ g, s, id, f }]
+ * 반환: [{ cell, empty, m }] (equipCells 순서). m 은 matchCell 결과이고 빈 칸이면 null
+ */
+export function readEquipShot(data, w, h, refs) {
+  const win = findCharWindow(data, w, h);
+  if (!win) return null;
+  return equipCells(win).map(cell => {
+    if (isEmptySlot(data, w, cell.box)) return { cell, empty: true, m: null };
+    const slot = cell.slot === "ring2" ? "ring" : cell.slot;
+    const cand = refs.filter(r => r.g === cell.group && r.s === slot);
+    return { cell, empty: false, m: matchCell(data, w, cell.box, cand, { keepBackground: KEEP_BACKGROUND.has(cell.group) }) };
+  });
+}
+
+/** 기준표의 아이템으로 알아본 칸 수 (가장 닮은 것이 충분히 가까운 칸) */
+export const knownCount = cells => cells.filter(x => x.m && x.m.distance <= MAX_DISTANCE * 1.6).length;
+
+/**
+ * 스펙 계산 스크린샷에서 악세 세팅을 같이 채울 때, 적어도 이만큼은 알아봐야 채운다.
+ * 장비 칸을 가리고 찍은 스크린샷은 모든 칸이 빈 칸처럼 보여서, 그대로 채우면 지금 세팅이 다 지워진다.
+ */
+export const AUTO_FILL_MIN = 5;

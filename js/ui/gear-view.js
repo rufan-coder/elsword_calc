@@ -11,8 +11,8 @@ import { optimizeGear, townsToTry, sortByTown, lockFrom, OVER_PENALTY } from "..
 import { TOWN_BUFFS, BUFF_ITEMS, MAX_ENHANCE } from "../data/buffs.js";
 import { capOver, CAP_NOTES } from "../calc/caps.js";
 import { SWAP_STONES, SWAP_DEFAULT, SWAP_NONE } from "../data/stones.js";
-import { findCharWindow, equipCells } from "../ocr/equip-window.js";
-import { matchCell, isEmptySlot, decodeFeature, encodeFeature, featureDistance, KEEP_BACKGROUND, MAX_DISTANCE } from "../ocr/icons.js";
+import { readEquipShot, knownCount, AUTO_FILL_MIN } from "../ocr/equip-window.js";
+import { decodeFeature, encodeFeature, featureDistance, MAX_DISTANCE } from "../ocr/icons.js";
 
 export const KEY = "elsword-gear-v1";   // 캐릭터 저장(chars.js)도 이 키를 쓴다
 const ICON_KEY = "elsword-gear-icons-v1";   // 아이콘 학습 기록은 캐릭터와 상관없이 하나
@@ -701,56 +701,63 @@ function fileToPixels(file) {
 }
 
 let busy = false;
+let gearChanged = () => {};   // initGear 에서 받은 onChange (스펙 계산 스크린샷으로 채운 뒤에도 다시 그리게)
+
+/** 읽은 칸(readEquipShot)으로 "지금 세팅"을 채우고 저장한다. 반환: { sure, unsure, empty, element } */
+function applyShot(cells, refs) {
+  document.querySelectorAll("#gear-tables select.filled, #gear-tables select.check").forEach(e => e.classList.remove("filled", "check"));
+  lastShot = {};
+  let sure = 0, unsure = 0, empty = 0, element = null;
+  const armor = [];   // 레어 아바타 다섯 칸의 결과
+  for (const { cell: c, empty: isEmpty, m } of cells) {
+    const [group, slot] = rowOf(c), el = sel("now", group, slot);
+    const isArmor = c.group === "armor";
+    if (isEmpty) {
+      if (isArmor) { armor.push(null); continue; }
+      el.value = ""; el.classList.add("filled"); empty++; continue;
+    }
+    const shot = { g: c.group, s: refSlot(c), f: m ? m.feature : null };
+    if (isArmor) { (lastShot[el.id] = lastShot[el.id] || []).push(shot); armor.push(m && m.distance <= MAX_DISTANCE * 1.6 ? m : null); continue; }
+    lastShot[el.id] = [shot];
+    if (!m || m.distance > MAX_DISTANCE * 1.6) { el.classList.add("check"); unsure++; continue; }   // 기준표에 없는 아이템
+    el.value = m.id;
+    el.classList.add(m.sure ? "filled" : "check");
+    if (m.sure) sure++; else unsure++;
+    // 아트마 악세면 가장 닮은 기준 아이콘의 속성을 쓴다
+    if (isAtmaItem(m.id)) {
+      const near = refs.filter(r => r.g === c.group && r.s === refSlot(c) && r.id === m.id && ATMA.elements.includes(r.el)).sort((a, b) => featureDistance(m.feature, a.f) - featureDistance(m.feature, b.f))[0];
+      if (near && !element) element = near.el;
+    }
+  }
+  if (element) { $("gear-now-element").value = element; $("gear-now-element").classList.add("check"); }
+  // 5셋: 다섯 칸 중 가장 많이 나온 세트. 모두 같고 확신이 있을 때만 확신으로 본다
+  if (armor.length) {
+    const el = sel("now", "wear", "set5"), counts = new Map();
+    for (const m of armor) if (m) counts.set(m.id, (counts.get(m.id) || 0) + 1);
+    const top = [...counts].sort((a, b) => b[1] - a[1])[0];
+    el.value = top ? top[0] : "";
+    const allSame = top && top[1] === armor.length && armor.every(m => m && m.sure);
+    el.classList.add(allSame || !armor.some(Boolean) ? "filled" : "check");
+    if (allSame || !armor.some(Boolean)) sure++; else unsure++;
+  }
+  saveGear();
+  return { sure, unsure, empty, element };
+}
+
+const shotLines = r => [
+  `${r.sure + r.unsure + r.empty}칸을 읽었어요. 확신 ${r.sure}칸, 빈 칸 ${r.empty}칸${r.unsure ? `, 확인이 필요한 칸 ${r.unsure}칸(노란 테두리)` : ""}.`,
+  r.element ? "아트마 악세는 아이콘으로 등급·속성이 구분되지 않아요. 아트마 속성과 등급을 확인해 주세요." : "",
+  r.unsure ? "노란 칸을 직접 고쳐 주면 그 아이콘을 기억해서 다음부터 맞춰요." : "",
+];
+
 async function fillFromShot(file, onChange) {
   if (busy || !file) return;
   busy = true; status("이미지를 여는 중…");
   try {
-    const px = await fileToPixels(file), { data, width, height } = px;
-    const win = findCharWindow(data, width, height);
-    if (!win) { status("캐릭터 창을 찾지 못했어요. 캐릭터 창 전체(오른쪽 아래 '모험가 장비 리포트' 버튼까지)가 보이게 찍어 주세요.", true); return; }
-    const refs = BASE_REFS.concat(learnedRefs());
-    document.querySelectorAll("#gear-tables select.filled, #gear-tables select.check").forEach(e => e.classList.remove("filled", "check"));
-    lastShot = {};
-    let sure = 0, unsure = 0, empty = 0, element = null;
-    const armor = [];   // 레어 아바타 다섯 칸의 결과
-    for (const c of equipCells(win)) {
-      const [group, slot] = rowOf(c), el = sel("now", group, slot);
-      const isArmor = c.group === "armor";
-      if (isEmptySlot(data, width, c.box)) {
-        if (isArmor) { armor.push(null); continue; }
-        el.value = ""; el.classList.add("filled"); empty++; continue;
-      }
-      const cand = refs.filter(r => r.g === c.group && r.s === refSlot(c));
-      const m = matchCell(data, width, c.box, cand, { keepBackground: KEEP_BACKGROUND.has(c.group) });
-      const shot = { g: c.group, s: refSlot(c), f: m ? m.feature : null };
-      if (isArmor) { (lastShot[el.id] = lastShot[el.id] || []).push(shot); armor.push(m && m.distance <= MAX_DISTANCE * 1.6 ? m : null); continue; }
-      lastShot[el.id] = [shot];
-      if (!m || m.distance > MAX_DISTANCE * 1.6) { el.classList.add("check"); unsure++; continue; }   // 기준표에 없는 아이템
-      el.value = m.id;
-      el.classList.add(m.sure ? "filled" : "check");
-      if (m.sure) sure++; else unsure++;
-      // 아트마 악세면 가장 닮은 기준 아이콘의 속성을 쓴다
-      if (isAtmaItem(m.id)) {
-        const near = cand.filter(r => r.id === m.id && ATMA.elements.includes(r.el)).sort((a, b) => featureDistance(m.feature, a.f) - featureDistance(m.feature, b.f))[0];
-        if (near && !element) element = near.el;
-      }
-    }
-    if (element) { $("gear-now-element").value = element; $("gear-now-element").classList.add("check"); }
-    // 5셋: 다섯 칸 중 가장 많이 나온 세트. 모두 같고 확신이 있을 때만 확신으로 본다
-    if (armor.length) {
-      const el = sel("now", "wear", "set5"), counts = new Map();
-      for (const m of armor) if (m) counts.set(m.id, (counts.get(m.id) || 0) + 1);
-      const top = [...counts].sort((a, b) => b[1] - a[1])[0];
-      el.value = top ? top[0] : "";
-      const allSame = top && top[1] === armor.length && armor.every(m => m && m.sure);
-      el.classList.add(allSame || !armor.some(Boolean) ? "filled" : "check");
-      if (allSame || !armor.some(Boolean)) sure++; else unsure++;
-    }
-    status([
-      `${sure + unsure + empty}칸을 읽었어요. 확신 ${sure}칸, 빈 칸 ${empty}칸${unsure ? `, 확인이 필요한 칸 ${unsure}칸(노란 테두리)` : ""}.`,
-      element ? "아트마 악세는 아이콘으로 등급·속성이 구분되지 않아요. 아트마 속성과 등급을 확인해 주세요." : "",
-      unsure ? "노란 칸을 직접 고쳐 주면 그 아이콘을 기억해서 다음부터 맞춰요." : "",
-    ]);
+    const { data, width, height } = await fileToPixels(file);
+    const refs = BASE_REFS.concat(learnedRefs()), cells = readEquipShot(data, width, height, refs);
+    if (!cells) { status("캐릭터 창을 찾지 못했어요. 캐릭터 창 전체(오른쪽 아래 '모험가 장비 리포트' 버튼까지)가 보이게 찍어 주세요.", true); return; }
+    status(shotLines(applyShot(cells, refs)));
     onChange();
   } catch (e) {
     status("이미지를 열지 못했어요.", true);
@@ -759,8 +766,33 @@ async function fillFromShot(file, onChange) {
   }
 }
 
+/**
+ * 스펙 계산에 넣은 스크린샷에 캐릭터 창도 보이면 "지금 세팅"을 같이 채운다 (악세 세팅에 넣었을 때와 똑같이 새로 채운다).
+ * 장비 칸을 가리고 찍어서 알아본 칸이 AUTO_FILL_MIN 보다 적으면 건드리지 않는다.
+ * 반환: null (캐릭터 창이 없음·읽는 중·못 엶) | { filled: false } (가려져 있어 그대로 둠) | { filled: true, sure, unsure, empty, element }
+ */
+export async function fillGearFromSpecShot(file) {
+  if (busy || !file) return null;
+  busy = true;
+  try {
+    const { data, width, height } = await fileToPixels(file);
+    const refs = BASE_REFS.concat(learnedRefs()), cells = readEquipShot(data, width, height, refs);
+    if (!cells) return null;
+    if (knownCount(cells) < AUTO_FILL_MIN) return { filled: false };
+    const r = applyShot(cells, refs);
+    status(["스펙 계산에 넣은 스크린샷의 캐릭터 창으로 채웠어요.", ...shotLines(r)]);
+    gearChanged();
+    return { filled: true, ...r };
+  } catch (e) {
+    return null;
+  } finally {
+    busy = false;
+  }
+}
+
 // ----- 시작 -----
 export function initGear(onChange) {
+  gearChanged = onChange;
   buildTables();
   $("gear-socket-stone").innerHTML = SWAP_STONES.map(x => `<option value="${x.key}">${esc(x.name)}</option>`).join("") + `<option value="${SWAP_NONE}">교체 X</option>`;
   $("gear-optin").innerHTML = OPTIONAL_ITEMS.map(n => `<label><input type="checkbox" data-optin="${esc(n)}"> ${esc(n)}</label>`).join("");

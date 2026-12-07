@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { iconFeature, matchIcon, matchCell, encodeFeature, decodeFeature, isEmptySlot, FEATURE_LENGTH } from "../js/ocr/icons.js";
-import { findCharWindow, equipCells } from "../js/ocr/equip-window.js";
+import { findCharWindow, equipCells, readEquipShot, knownCount, AUTO_FILL_MIN } from "../js/ocr/equip-window.js";
 import { ICONS } from "../js/data/icons.js";
 import { ACCESSORIES, NEW_ACCESSORIES, ARMOR_AVATARS, WEAPON_AVATARS, OUTFITS } from "../js/data/accessories.js";
 
@@ -88,6 +88,20 @@ test("캐릭터 창: 장비 리포트 버튼과 제목 표시줄로 위치와 �
 test("캐릭터 창: 칸은 아바타 악세 11, 일반 악세 12, 한 벌 1, 레어 아바타 5, 무기 아바타 1", () => {
   const cells = equipCells({ x: 500, y: 700, scale: 1 }), count = g => cells.filter(c => c.group === g).length;
   assert.deepEqual([count("avatar"), count("normal"), count("outfit"), count("armor"), count("wavatar")], [11, 12, 1, 5, 1]);
+});
+
+test("스펙 계산 스크린샷으로 악세 세팅 채우기: 캐릭터 창이 없거나 장비 칸을 가렸으면(모두 빈 칸) 채우지 않는다", () => {
+  const refs = ICONS.map(([g, s, id, f]) => ({ g, s, id, f: decodeFeature(f) }));
+  const im = fakeWindow(500, 700, 1), cells = readEquipShot(im.data, im.width, im.data.length / 4 / im.width, refs);
+  assert.equal(cells.length, 30);
+  assert.ok(cells.every(c => c.empty && !c.m));
+  assert.ok(knownCount(cells) < AUTO_FILL_MIN);   // 이대로 채우면 지금 세팅이 다 지워진다
+  const none = image(400, 300, () => [40, 40, 46]);
+  assert.equal(readEquipShot(none.data, none.width, 300, refs), null);   // 상세 스탯 창만 찍은 스샷
+  // 알아본 칸이 AUTO_FILL_MIN 이상이면 채운다
+  const fake = n => Array.from({ length: 30 }, (_, i) => ({ empty: i >= n, m: i < n ? { distance: 1 } : null }));
+  assert.equal(knownCount(fake(AUTO_FILL_MIN)), AUTO_FILL_MIN);
+  assert.equal(knownCount([{ empty: false, m: { distance: 9 } }]), 0);   // 기준표와 너무 먼 칸은 알아본 칸이 아니다
 });
 
 test("아이콘 기준표: 캐릭터마다 그림이 다른 레어 아바타는 캐릭터별 줄이 있다", async () => {

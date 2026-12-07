@@ -11,7 +11,7 @@ import { renderCkb } from "./ui/ckb-view.js";
 import { initSocket, renderSocket, syncSocketControls } from "./ui/socket-view.js";
 import { initAtma, renderAtma } from "./ui/atma-view.js";
 import { initScreenshot, clearFilled } from "./ui/screenshot-view.js";
-import { initGear, renderGear, syncBuffItems, resyncBuffItems, gearSaveText, KEY as GEAR_KEY } from "./ui/gear-view.js";
+import { initGear, renderGear, syncBuffItems, resyncBuffItems, gearSaveText, fillGearFromSpecShot, KEY as GEAR_KEY } from "./ui/gear-view.js";
 import { initChars, renderChars } from "./ui/chars.js";
 import { DATA_PATCH } from "./data/patch.js";
 import { initContact, showContact, contactEnabled } from "./ui/contact.js";
@@ -98,7 +98,7 @@ function start() {
   wrap.addEventListener("change", render);
   initCompare(render);
   initSocket();
-  initScreenshot(render);
+  initScreenshot(render, fillGearFromSpecShot);   // 스크린샷에 캐릭터 창도 보이면 악세 세팅의 지금 세팅도 같이 채운다
   initGear(render);
   initContact();
   window.addEventListener("hashchange", () => { setPage(location.hash.slice(1)); if (page === "contact") showContact(); render(); window.scrollTo(0, 0); });

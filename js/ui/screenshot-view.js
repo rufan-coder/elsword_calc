@@ -35,9 +35,18 @@ function fileToImage(file) {
   });
 }
 
-async function fillFromShot(file, onFilled) {
+/** 악세 세팅을 같이 채운 결과(gear-view 의 fillGearFromSpecShot)를 한 줄로 */
+function gearLine(g) {
+  if (!g) return "";
+  if (!g.filled) return "캐릭터 창은 보였지만 장비 칸이 가려져 있거나 비어 있어서 악세 세팅은 그대로 뒀어요.";
+  return `캐릭터 창도 보여서 악세 세팅의 지금 세팅을 채웠어요 (${g.sure + g.unsure + g.empty}칸${g.unsure ? `, 확인이 필요한 칸 ${g.unsure}칸` : ""}). 악세 세팅에서 확인하세요.`;
+}
+
+async function fillFromShot(file, onFilled, gearFill) {
   if (busy || !file) return;
   busy = true; status("이미지를 여는 중…");
+  // 캐릭터 창(장비 칸)도 찍혀 있으면 악세 세팅의 지금 세팅을 같이 채운다. 스탯 글자 인식과 따로 돈다
+  const gearDone = gearFill ? gearFill(file).catch(() => null) : Promise.resolve(null);
   try {
     const img = await fileToImage(file);
     const r = await recognizeShot(img, t => status(t));
@@ -66,8 +75,9 @@ async function fillFromShot(file, onFilled) {
     }
 
     const got = Object.keys(FIELDS).filter(k => vals[k] != null), miss = Object.keys(FIELDS).filter(k => vals[k] == null);
+    const gear = gearLine(await gearDone);
     if (!got.length) {
-      status(r.panel ? "상세 스탯 창은 찾았는데 수치를 읽지 못했어요. 창이 가려지지 않게 다시 찍어 보세요." : "상세 스탯 창을 찾지 못했어요. 상세 스탯 창이 보이게 찍은 스크린샷인지 확인하세요.", true);
+      status([r.panel ? "상세 스탯 창은 찾았는데 수치를 읽지 못했어요. 창이 가려지지 않게 다시 찍어 보세요." : "상세 스탯 창을 찾지 못했어요. 상세 스탯 창이 보이게 찍은 스크린샷인지 확인하세요.", gear], true);
       return;
     }
     clearFilled();
@@ -83,18 +93,22 @@ async function fillFromShot(file, onFilled) {
       hpLine,
       miss.length ? `못 읽은 칸: ${miss.map(k => FIELDS[k]).join(", ")}.` : "",
       rangeLine,
+      gear,
     ], miss.length > 0);
     onFilled();
   } catch (e) {
-    status(e && e.message === "image" ? "이미지 파일을 열지 못했어요." : "글자 인식 엔진을 불러오지 못했어요. 인터넷 연결을 확인하거나, 이 환경에서 막혀 있다면 직접 입력해 주세요.", true);
+    status([e && e.message === "image" ? "이미지 파일을 열지 못했어요." : "글자 인식 엔진을 불러오지 못했어요. 인터넷 연결을 확인하거나, 이 환경에서 막혀 있다면 직접 입력해 주세요.", gearLine(await gearDone)], true);
   } finally {
     busy = false; $("shot-file").value = "";
   }
 }
 
-/** 이벤트 연결. 칸을 채운 뒤에는 onFilled를 불러 다시 계산하게 한다 */
-export function initScreenshot(onFilled) {
-  const fill = file => fillFromShot(file, onFilled);
+/**
+ * 이벤트 연결. 칸을 채운 뒤에는 onFilled를 불러 다시 계산하게 한다.
+ * gearFill: 같은 스크린샷으로 악세 세팅도 채우는 함수 (gear-view 의 fillGearFromSpecShot). 없으면 스탯만 채운다
+ */
+export function initScreenshot(onFilled, gearFill) {
+  const fill = file => fillFromShot(file, onFilled, gearFill);
   const firstImage = files => [...(files || [])].find(f => f.type.startsWith("image/"));
 
   $("shot-file").addEventListener("change", e => fill(e.target.files[0]));
