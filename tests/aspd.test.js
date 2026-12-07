@@ -76,7 +76,7 @@ test("무점감 패시브는 70% 천장 뒤에 더한다", () => {
 
 test("전직 동속 데이터: 전직 이름이 맞고, 선택 항목의 처음 값은 표대로", () => {
   for (const s of ASPD_SKILLS) for (const c of s.classes) assert.ok(CLASS[c], `${c} 전직이 없다`);
-  assert.equal(ASPD_SKILLS.length, 73);   // 표 74줄 (2026.12.07 2차 갱신), 포르겐·(체인지) 포르겐은 중복이 안 돼 한 줄
+  assert.equal(ASPD_SKILLS.length, 74);   // 표 75줄 (2026.12.07 3차 갱신), 포르겐·(체인지) 포르겐은 중복이 안 돼 한 줄
   const ke = classAspd("나이트 엠퍼러");
   assert.deepEqual(ke.map(s => [s.name, s.kind, s.on]), [["검의 길 (활력의 검사)", "mult", false], ["(체인지)아마겟돈", "mult", true], ["전투 준비 (승리를 향한 투지)", "dim", true]]);
   assert.equal(classAspd("룬 마스터")[0].on, false);   // 엘소드 전직 전체
@@ -108,6 +108,8 @@ test("전직 동속 데이터: 전직 이름이 맞고, 선택 항목의 처음 
   // 2026.12.07 2차 갱신: 비고트 포르겐·(체인지) 포르겐 (곱연 15%). 둘은 중복이 안 돼 한 줄로, 늘 켜짐
   assert.deepEqual(classAspd("비고트").map(s => [s.name, s.kind, s.v, s.on]),
     [["권능:순환모드", "mult", 0.15, false], ["강신 3단계", "mult", 0.10, true], ["포르겐 / (체인지) 포르겐", "mult", 0.15, true], ["격분", "mult", 0.15, true]]);
+  // 2026.12.07 3차 갱신: 셀레스티아 무한궤도 (무점감 15%, 늘 켜짐)
+  assert.deepEqual(classAspd("셀레스티아").map(s => [s.name, s.kind, s.v, s.on]), [["월광 - 반월", "mult", 0.10, true], ["무한궤도", "flat", 0.15, true]]);
   assert.deepEqual(buildSetup({ town: "온천 버프", cls: "코멧 크루세이더" }).setup.aspd_class.map(s => [s.kind, s.v]), [["mult", 0.08], ["flat", 0.08]]);
 });
 

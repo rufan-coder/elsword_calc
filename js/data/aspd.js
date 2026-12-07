@@ -1,4 +1,4 @@
-// 전직별 동작 속도 패시브·버프. 사용자가 정리한 표("엘소드 동작속도 패시브/버프 데이터", 2026.11, 2026.12.04 갱신: 레버넌트·키림 추가, 곱연 확정, 2026.12.07 갱신: 아인 강신 3단계·비고트 포르겐 추가) 그대로.
+// 전직별 동작 속도 패시브·버프. 사용자가 정리한 표("엘소드 동작속도 패시브/버프 데이터", 2026.11, 2026.12.04 갱신: 레버넌트·키림 추가, 곱연 확정, 2026.12.07 갱신: 아인 강신 3단계·비고트 포르겐·셀레스티아 무한궤도 추가) 그대로.
 // DPS에는 넣지 않고 실전 수치의 동작 속도에만 쓴다. 계산식은 js/data/buffs.js 의 ASPD 참고.
 //
 // 한 줄: { classes: 적용 전직, name: 스킬 이름, v: 수치(0.10 = 10%), kind, dur: 유지, note: 비고, toggle, defaultOn, guess }
@@ -83,6 +83,7 @@ export const ASPD_SKILLS = [
   { classes: one("트윈즈 피카로"), name: "이제 힘이 나!", v: 0.14, kind: "mult", dur: "상시", note: "검은 기운 10 이상 (사실상 상시)" },
   { classes: NOAH, name: "월광 - 반월", v: 0.10, kind: "mult", dur: "상시", toggle: true, defaultOn: ["셀레스티아"], note: "셀레스티아 외에는 쓰기 힘들어 셀레스티아만 처음 켜 둠" },
   { classes: one("리버레이터"), name: "백야", v: 0.10, kind: "mult", dur: "30초", toggle: true, defaultOn: false, note: "칠흑이 모두 쌓인 상태에서 칠흑의 달 사용 시 발동" },
+  { classes: one("셀레스티아"), name: "무한궤도", v: 0.15, kind: "flat", dur: "상시" },
   { classes: one("닉스 피에타"), name: "찬란한 달", v: 0.05, kind: "mult", dur: "60초", note: "[달의 가호] 스킬 사용 시 (사실상 상시)" },
   { classes: one("닉스 피에타"), name: "은월의 부름", v: 0.10, kind: "mult", dur: "60초", note: "녹힐 버프" },
   { classes: one("모르페우스"), name: "길을 잃은 달의 눈물", v: 0.10, kind: "dim", dur: "상시", note: "적월 각성 시 발동 (사실상 상시)" },
