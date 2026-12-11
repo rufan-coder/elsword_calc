@@ -13,6 +13,9 @@ const FIELDS = {
 
 let busy = false;
 
+/** 스크린샷 결과를 알린다 (시험판 입력 화면 steps-view.js 가 받아서 단계를 넘긴다). got: 채운 칸 수, 못 읽었으면 0 */
+const announce = got => document.dispatchEvent(new CustomEvent("shot:result", { detail: { got } }));
+
 /** 스크린샷으로 채운 칸의 표시(테두리)를 지운다 */
 export function clearFilled() {
   document.querySelectorAll("input.filled, input.check").forEach(el => el.classList.remove("filled", "check"));
@@ -78,6 +81,7 @@ async function fillFromShot(file, onFilled, gearFill) {
     const gear = gearLine(await gearDone);
     if (!got.length) {
       status([r.panel ? "상세 스탯 창은 찾았는데 수치를 읽지 못했어요. 창이 가려지지 않게 다시 찍어 보세요." : "상세 스탯 창을 찾지 못했어요. 상세 스탯 창이 보이게 찍은 스크린샷인지 확인하세요.", gear], true);
+      announce(0);
       return;
     }
     clearFilled();
@@ -96,8 +100,10 @@ async function fillFromShot(file, onFilled, gearFill) {
       gear,
     ], miss.length > 0);
     onFilled();
+    announce(got.length);
   } catch (e) {
     status([e && e.message === "image" ? "이미지 파일을 열지 못했어요." : "글자 인식 엔진을 불러오지 못했어요. 인터넷 연결을 확인하거나, 이 환경에서 막혀 있다면 직접 입력해 주세요.", gearLine(await gearDone)], true);
+    announce(0);
   } finally {
     busy = false; $("shot-file").value = "";
   }
