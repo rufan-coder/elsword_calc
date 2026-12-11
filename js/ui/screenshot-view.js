@@ -13,7 +13,7 @@ const FIELDS = {
 
 let busy = false;
 
-/** 스크린샷 결과를 알린다 (시험판 입력 화면 steps-view.js 가 받아서 단계를 넘긴다). got: 채운 칸 수, 못 읽었으면 0 */
+/** 스크린샷 결과를 알린다 (입력 단계 탭 steps-view.js 가 받아서 단계를 넘긴다). got: 채운 칸 수, 못 읽었으면 0 */
 const announce = got => document.dispatchEvent(new CustomEvent("shot:result", { detail: { got } }));
 
 /** 스크린샷으로 채운 칸의 표시(테두리)를 지운다 */

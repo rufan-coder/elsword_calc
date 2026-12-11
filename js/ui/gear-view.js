@@ -4,7 +4,7 @@
 import { $, esc, signed, trimPct } from "./dom.js";
 import { ACC_SLOTS, ACCESSORIES, NEW_ACCESSORIES, ARMOR_AVATARS, WEAPON_AVATARS, ANY_WEAPON_AVATARS, OUTFITS, WEAPONS, ATMA, AVATAR_SET_LIMIT, OPTIONAL_ITEMS } from "../data/accessories.js";
 import { ICONS } from "../data/icons.js";
-import { compareGear, emptyGear, STAT_NAMES, IGNORED, EQUIP_PARTS, equipCartridges, hasAtmaLines } from "../calc/gear.js";
+import { compareGear, bestAvatarSets, emptyGear, STAT_NAMES, IGNORED, EQUIP_PARTS, equipCartridges, hasAtmaLines } from "../calc/gear.js";
 import { LINE_SLOTS, LINE_COUNT, lineKinds, lineLabel } from "../data/atma-lines.js";
 import { ARMOR_TYPES, ARMOR_SETS, ARMOR_REROLL, ARMOR_SIJUM, CARTRIDGES } from "../data/equipment.js";
 import { optimizeGear, townsToTry, sortByTown, lockFrom, OVER_PENALTY } from "../calc/gear-optimize.js";
@@ -385,6 +385,50 @@ const WINDOW_STATS = [
 // nowAvatarSets : "지금" 게임에서 켜 둔 세트 (스탯창에 그 효과가 들어 있다). null 이면 개수가 많은 순
 // nextAvatarSets: "바꾼 뒤" 켜 볼 세트. 체크를 빼면 그 세트 효과만큼 빼고, 넣으면 더한다. null 이면 가장 좋은 조합
 let nowAvatarSets = null, nextAvatarSets = null;
+// 스크린샷으로 지금 세팅을 채웠으면, 다음에 계산할 때 지금 켜 둔 무악 세트를 DPS가 가장 높은 조합으로 고른다 (게임에서 켠 세트는 스크린샷으로 모른다)
+let pickNowSets = false;
+
+// ----- 옵션 변화량 자유 입력 (실투력 시트 <Items Simulator> 의 "옵션 변화량 자유 입력란") -----
+// 장비 목록에 없는 변화(소켓 교체·추가효과·칭호 등)를 "바꿔 보기"에 늘 더한다. [칸 이름 끝, 이름, 단위]
+// 크리·극대는 소켓 수치처럼 점감 전, 크뎀 곱연산·최종 데미지는 스탯창에 안 보이는 배율 (계산은 calc/gear.js 의 ctx.extra)
+// 시트의 물공렙·쿨초 확률은 이 계산기가 다루지 않아서 뺐다
+const EXTRA_FIELDS = [
+  ["공격력 · 적응력", [["atk", "고정 공격력 (주 공격 타입)", ""], ["atk_pct", "공격력 %", "%"], ["adapt", "적응력", "%"], ["super_adapt", "초적응력", "%"]]],
+  ["크리티컬 · 데미지", [["crit", "크리티컬 (점감 전)", "%"], ["crit_dmg", "크리티컬 데미지", "%"], ["maxi", "극대화 (점감 전)", "%"], ["polar", "양극화", "%"], ["boss", "보스 데미지", "%"], ["add", "추가 피해", "%"]]],
+  ["HP 조건 데미지", [["hp_over", "HP 50% 초과 적", "%"], ["hp_under", "HP 50% 이하 적", "%"], ["hp100", "HP 100% 이하 적", "%"]]],
+  ["스킬", [["cho", "초월한 스킬 데미지", "%"], ["gang", "강렬한 스킬 데미지", "%"], ["all_skill", "모든 스킬 데미지", "%"], ["cdr_all", "모든 스킬 재사용 시간 감소", "%"]]],
+  ["스탯창에 안 보이는 배율", [["cd_mult", "크뎀 곱연산", "%"], ["final", "최종 데미지", "%"]]],
+];
+const EXTRA_IDS = EXTRA_FIELDS.flatMap(([, list]) => list.map(([k]) => `gx-${k}`));
+
+function buildExtra() {
+  $("gear-extra").innerHTML = EXTRA_FIELDS.map(([title, list]) => `<div class="sub">${title}</div><div class="grid">` + list.map(([k, name, unit]) =>
+    `<div class="field"><label for="gx-${k}">${name}</label>` +
+    (unit ? `<div class="unit"><input type="number" id="gx-${k}" step="0.01"><span>%</span></div>` : `<input type="number" id="gx-${k}" step="1">`) + `</div>`).join("") + `</div>`).join("");
+}
+
+/** 자유 입력 -> 능력치 묶음 (비었거나 0 인 칸은 뺀다). 고정 공격력·공격력 %는 물리·마법 둘 다 넣어 두면 전직의 주 공격 타입 것만 센다 */
+function readExtra() {
+  const out = {};
+  for (const [, list] of EXTRA_FIELDS) for (const [k, , unit] of list) {
+    const v = parseFloat($(`gx-${k}`).value);
+    if (!isFinite(v) || v === 0) continue;
+    const x = unit === "%" ? v / 100 : v;
+    if (k === "atk") { out.patk = x; out.matk = x; }
+    else if (k === "atk_pct") { out.patk_pct = x; out.matk_pct = x; }
+    else out[k] = x;
+  }
+  return out;
+}
+/** 자유 입력 한 줄 요약: "크리티컬 (점감 전) +6%, 보스 데미지 −2.5%" */
+function extraText() {
+  const parts = [];
+  for (const [, list] of EXTRA_FIELDS) for (const [k, name, unit] of list) {
+    const v = parseFloat($(`gx-${k}`).value);
+    if (isFinite(v) && v !== 0) parts.push(`${name} ${v > 0 ? "+" : "−"}${Math.abs(v)}${unit}`);
+  }
+  return parts.join(", ");
+}
 
 // ----- 결과 -----
 /** 0.025 -> "+2.5%", -0.1 -> "−10%" (소수 둘째 자리까지, 뒤의 0은 뗀다) */
@@ -444,7 +488,9 @@ const swapText = swaps => {
 };
 
 export function renderGear({ win, job, resist, setup, town }) {
-  lastCtx = { win, job, resist, setup, town, sockets: socketRule(), slotStone: slotStone() };
+  const extra = readExtra(), hasExtra = Object.keys(extra).length > 0;
+  lastCtx = { win, job, resist, setup, town, sockets: socketRule(), slotStone: slotStone(), extra };
+  $("gear-extra-count").textContent = hasExtra ? `${EXTRA_IDS.filter(id => { const v = parseFloat($(id).value); return isFinite(v) && v !== 0; }).length}칸 입력됨 · 바꿔 보기에 더해요` : "바꿔 보기에 더할 변화";
   sel("now", "town", "town").value = town;
   syncGrades();
   syncLines();
@@ -459,12 +505,22 @@ export function renderGear({ win, job, resist, setup, town }) {
     $("gear-float").hidden = true;
     return;
   }
+  // 스크린샷으로 채운 뒤 처음 계산할 때: 무악 세트가 4개 이상이면 DPS가 가장 높은 3개를 켜 둔 것으로 본다
+  if (pickNowSets) {
+    pickNowSets = false;
+    const best = bestAvatarSets(lastCtx, readGear("now"));
+    if (best) {
+      nowAvatarSets = best;
+      addShotNote(`무악 세트가 ${AVATAR_SET_LIMIT + 1}개 이상이라 DPS가 가장 높은 ${best.join(", ")} 세트를 켜 둔 것으로 봤어요. 게임에서 켠 세트와 다르면 교체 결과의 세트 효과 표에서 체크를 바꿔 주세요.`);
+    }
+    saveGear();
+  }
   const r = compareGear(lastCtx, readGear("now"), readGear("next"));
   const gearChanged = JSON.stringify(readGear("now")) !== JSON.stringify(Object.assign(readGear("next"), { avatarSets: nowAvatarSets }));
   // 장비가 그대로여도 켜지는 무악 세트가 달라지면 바뀐 것으로 본다 (바꾼 뒤는 가장 좋은 조합으로 켠다)
   const onSets = fx => fx.sets.filter(s => s.kind === "avatar" && s.active).map(s => s.name).sort().join("|");
   const setsChanged = onSets(r.before) !== onSets(r.after);
-  const changed = gearChanged || setsChanged;
+  const changed = gearChanged || setsChanged || hasExtra;
   const float = $("gear-float");
   float.hidden = !changed;
   float.innerHTML = `<span>DPS 변화</span><b class="${r.gain > 1e-9 ? "up" : r.gain < -1e-9 ? "down" : ""}">${signed(r.gain)}</b><a href="#gear-results">자세히</a>`;
@@ -473,7 +529,9 @@ export function renderGear({ win, job, resist, setup, town }) {
   let html = `<div class="gear-gain ${r.gain > 1e-9 ? "up" : r.gain < -1e-9 ? "down" : ""}"><span class="v">${shown ? signed(r.gain) : "±0%"}</span><span class="k">DPS 변화 (지금 세팅 대비)</span></div>`;
   if (!changed && !r.baseTune) html += `<p class="hint">"바꿔 보기"에서 부위를 골라 보세요. 세트 효과가 켜지고 꺼지는 것까지 함께 계산해요.</p>`;
   else if (!changed) html += `<p class="hint">장비는 그대로예요. 아래처럼 소켓만 바꿔도 DPS가 이만큼 올라요.</p>`;
+  else if (!gearChanged && !setsChanged) html += `<p class="hint">장비는 그대로예요. 옵션 변화량 자유 입력(${esc(extraText())})만 더하면 DPS가 이만큼 달라져요.</p>`;
   else if (!gearChanged) html += `<p class="hint">장비는 그대로예요. 켜 둔 무악 세트를 아래 "바꾼 뒤" 칸처럼 바꾸면 DPS가 이만큼 달라져요.</p>`;
+  if (hasExtra && (gearChanged || setsChanged)) html += `<p class="hint">옵션 변화량 자유 입력(${esc(extraText())})도 바꾼 뒤에 더해서 계산했어요.</p>`;
   // 장비를 바꿨는데 지금 소켓도 덜 맞으면, 그 몫이 DPS 변화에 같이 들어 있다고 알려 준다
   if (changed && r.baseTune) html += `<p class="hint">지금 장비 그대로도 소켓을 ${esc(swapText(r.baseTune.swaps))} 바꾸면 DPS가 <b>${pctText(r.baseTune.gain)}</b> 올라요. 위 DPS 변화에는 이 몫도 들어 있어요.</p>`;
 
@@ -621,7 +679,8 @@ const DEFAULT_WEAPON = "사룡무";
 
 /** 지금 악세 세팅을 저장할 글 (saveGear 가 저장하는 그대로. 다른 탭이 쓴 값이 이 탭과 같은지 볼 때도 쓴다) */
 export function gearSaveText() {
-  const s = { v: 2, sel: Object.fromEntries(allSelects().map(e => [e.id, e.value])), avatarSets: nowAvatarSets, nextAvatarSets, locks: readLocks(), lockVersion: LOCK_VERSION, cdrTarget: $("gear-cdr-target").value, socketStone: $("gear-socket-stone").value, applySockets, optIn: readOptIn() };
+  const s = { v: 2, sel: Object.fromEntries(allSelects().map(e => [e.id, e.value])), avatarSets: nowAvatarSets, nextAvatarSets, locks: readLocks(), lockVersion: LOCK_VERSION, cdrTarget: $("gear-cdr-target").value, socketStone: $("gear-socket-stone").value, applySockets, optIn: readOptIn(),
+    extra: Object.fromEntries(EXTRA_IDS.map(id => [id, $(id).value]).filter(([, v]) => v !== "")), pickNowSets };
   return JSON.stringify(s);
 }
 function saveGear() {
@@ -656,6 +715,8 @@ function loadGear() {
     else if (SWAP_STONES.some(x => x.key === s.socketStone)) $("gear-socket-stone").value = s.socketStone;
     applySockets = s.applySockets === true;
     if (Array.isArray(s.optIn)) for (const e of document.querySelectorAll("#gear-optin input[data-optin]")) e.checked = s.optIn.includes(e.dataset.optin);
+    if (s.extra && typeof s.extra === "object") for (const id of EXTRA_IDS) if (typeof s.extra[id] === "string") $(id).value = s.extra[id];
+    pickNowSets = s.pickNowSets === true;
   } catch (e) { /* 못 읽으면 처음 상태로 */ }
   return restored;
 }
@@ -740,8 +801,15 @@ function applyShot(cells, refs) {
     el.classList.add(allSame || !armor.some(Boolean) ? "filled" : "check");
     if (allSame || !armor.some(Boolean)) sure++; else unsure++;
   }
+  nowAvatarSets = null; nextAvatarSets = null; pickNowSets = true;   // 무악 세트는 다음 계산 때 가장 좋은 조합으로 (renderGear)
   saveGear();
   return { sure, unsure, empty, element };
+}
+
+/** 스크린샷 안내에 한 줄 더한다 */
+function addShotNote(text) {
+  const el = $("gear-shot-status"), li = document.createElement("li");
+  li.textContent = text; el.appendChild(li); el.hidden = false;
 }
 
 const shotLines = r => [
@@ -794,11 +862,15 @@ export async function fillGearFromSpecShot(file) {
 export function initGear(onChange) {
   gearChanged = onChange;
   buildTables();
+  buildExtra();
   $("gear-socket-stone").innerHTML = SWAP_STONES.map(x => `<option value="${x.key}">${esc(x.name)}</option>`).join("") + `<option value="${SWAP_NONE}">교체 X</option>`;
   $("gear-optin").innerHTML = OPTIONAL_ITEMS.map(n => `<label><input type="checkbox" data-optin="${esc(n)}"> ${esc(n)}</label>`).join("");
   $("gear-socket-stone").value = SWAP_DEFAULT;
   $("gear-now-weapon-weapon").value = DEFAULT_WEAPON;
   const restored = loadGear();
+  if (Object.keys(readExtra()).length) $("gear-extra-box").open = true;   // 넣어 둔 자유 입력이 있으면 펼쳐 둔다
+  $("gear-extra").addEventListener("input", saveGear);   // 다시 계산은 화면 전체의 input 에서 한다
+  $("gear-extra-clear").addEventListener("click", () => { for (const id of EXTRA_IDS) $(id).value = ""; saveGear(); onChange(); });
   // 방어구 칸이 처음 생겼을 때는 하의·신발 강화를 버프 세팅 값으로 시작한다
   for (const [part, id] of ENH_SLOTS) if (!restored.has(`gear-now-eq-${part}-enh`) && $(id).value !== "") eqSel("now", `${part}-enh`).value = $(id).value;
   const tables = $("gear-tables");

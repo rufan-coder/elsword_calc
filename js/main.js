@@ -101,7 +101,7 @@ function start() {
   initSocket();
   initScreenshot(render, fillGearFromSpecShot);   // 스크린샷에 캐릭터 창도 보이면 악세 세팅의 지금 세팅도 같이 채운다
   initGear(render);
-  initSteps(!!saved);   // 시험판 입력 화면 (주소 끝에 ?ui=c 일 때만)
+  initSteps(!!saved);   // 입력 단계 탭 (스크린샷 · 스탯창 값 · 버프 세팅)
   initContact();
   window.addEventListener("hashchange", () => { setPage(location.hash.slice(1)); if (page === "contact") showContact(); render(); window.scrollTo(0, 0); });
   setPage(location.hash.slice(1));

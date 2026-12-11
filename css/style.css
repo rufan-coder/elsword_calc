@@ -318,13 +318,12 @@ body[data-page="contact"] .chars, body[data-page="update"] .chars { display: non
 .contact-human { margin-top: 12px; }
 .contact-human:empty { display: none; }   /* 사람 확인(Turnstile)을 쓰지 않을 때 */
 #contact-form.drag { outline: 2px dashed var(--accent); outline-offset: 6px; border-radius: 6px; }
-/* 시험판 입력 화면 (?ui=c, js/ui/steps-view.js): 1 스크린샷 · 2 스탯창 값 · 3 버프 세팅 단계 탭 */
+/* 스펙 계산 입력 단계 탭 (js/ui/steps-view.js): 1 스크린샷 · 2 스탯창 값 · 3 버프 세팅 */
 .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
 .steps button { border-color: transparent; background: transparent; color: var(--muted); padding: 8px 6px; font-family: var(--font-display); font-weight: 600; font-size: 13.5px; display: flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1.3; word-break: keep-all; }
 .steps button small { font-family: var(--font-body); font-weight: 500; font-size: 11.5px; color: var(--muted); }
 .steps button small.ok { color: var(--ok); } .steps button small.need { color: var(--warn); }
 .steps button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
 .step-next { display: flex; justify-content: flex-end; margin-top: 14px; }
-.ui-steps #setup-details > summary { list-style: none; margin-left: 0; pointer-events: none; }
-.ui-steps #setup-details > summary::-webkit-details-marker { display: none; }
+#step-shot .shot { margin-bottom: 0; }
 @media (max-width: 860px) { .steps { position: sticky; top: 0; z-index: 20; box-shadow: 0 4px 12px rgba(20, 25, 60, .08); } }

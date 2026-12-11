@@ -53,7 +53,7 @@ export const STAT_NAMES = {
   crit: "크리티컬", maxi: "극대화", crit_dmg: "크리티컬 데미지", boss: "보스 데미지", polar: "양극화", all_skill: "모든 스킬 데미지",
   cho: "초월한 스킬 데미지", gang: "강렬한 스킬 데미지", hp_over: "HP 50% 초과 적 데미지", hp_under: "HP 50% 이하 적 데미지", hp100: "HP 100% 이하 적 데미지",
   add: "추가 지속 피해", adapt: "적응력", cdr_all: "모든 스킬 재사용 시간 감소", atk_pct: "공격력 % (스텟)",
-  cd_mult: "크뎀 곱연산", final: "최종 데미지", ...IGNORED,
+  cd_mult: "크뎀 곱연산", final: "최종 데미지", super_adapt: "초적응력", ...IGNORED,
 };
 
 export const emptyGear = () => ({
@@ -507,9 +507,17 @@ function bestAvatarChoice(gear, score, ignore) {
  * }
  * 지금 장착은 ctx.setup 의 마을 버프로, 바꾼 장착은 g.town 이 있으면 그 마을 버프로 계산한다.
  * opts.ignoreSets: 세트 효과를 세지 않을 세트 (자동 찾기 전용)
+ * ctx.extra: 옵션 변화량 자유 입력 (악세 세팅). 장비 목록에 없는 변화(소켓·추가효과 등)를 바꾼 장착 쪽에 늘 더한다.
+ *            능력치 묶음과 같은 모양 { crit, boss, cd_mult, final, patk, matk, ... } (크리·극대는 소켓 수치처럼 점감 전)
  */
 export function gearScorer(ctx, beforeGear, { ignoreSets = null } = {}) {
   const { win, job, resist, setup } = ctx, atkType = job ? job.type : "물리";
+  const extraFx = ctx.extra && Object.keys(ctx.extra).length ? (() => { const a = { visible: {}, ignored: {}, cdMults: [], finals: [], fixedAtk: 0 }; addStats(a, ctx.extra, atkType); return a; })() : null;
+  /** 바꾼 장착의 효과 묶음에 자유 입력을 더한다 (지금 장착에는 더하지 않는다) */
+  const plus = fx => !extraFx ? fx : Object.assign({}, fx, {
+    visible: Object.fromEntries([...new Set([...Object.keys(fx.visible), ...Object.keys(extraFx.visible)])].map(k => [k, (fx.visible[k] || 0) + (extraFx.visible[k] || 0)])),
+    cdMults: fx.cdMults.concat(extraFx.cdMults), finals: fx.finals.concat(extraFx.finals), fixedAtk: (fx.fixedAtk || 0) + extraFx.fixedAtk,
+  });
   const setupFor = g => g && g.town && g.town !== ctx.town ? setupWithTown(setup, g.town) : setup;
   const battle = setup.glitter_battle ?? null;
   const tier = job ? job.tier : null;
@@ -554,7 +562,8 @@ export function gearScorer(ctx, beforeGear, { ignoreSets = null } = {}) {
    * 효과 묶음 -> 바뀐 스탯창(shifted: 장비만, real: 소켓 교체까지)과 DPS 지수. exact 면 크리·극대 소켓 기준을 쓰지 않는다.
    * mode: "delta" 바뀐 크리·극대만큼만 바꿔 본다 (스탯 가치를 잴 때) | "climb" 그 뒤 한 칸씩 더 옮겨 본다 (자동 찾기) | "wide" 그 뒤 ±3칸씩 모두 따진다 (마지막 비교·화면)
    */
-  const settle = (fx, st0, g, exact, mode = "delta") => {
+  const settle = (fx0, st0, g, exact, mode = "delta") => {
+    const fx = plus(fx0);   // 자유 입력은 여기서 한 번만 더한다 (evaluate 가 돌려주는 fx 에는 없다)
     const st = withPartEnhance(st0, fx, before);   // 방어구 하의·신발 강화가 바뀌었으면 크리·극대 곱연산도
     const delta = minus(fx.visible, before.visible), shifted = shiftWindow(win, delta);
     const dpsOf = w => dps(w, job, resist, st, fx, fixedOf(fx));
@@ -590,7 +599,19 @@ export function gearScorer(ctx, beforeGear, { ignoreSets = null } = {}) {
   const evaluate = (g, mode = "delta") => afterFor(g, g.avatarSets || bestAvatarChoice(g, names => afterFor(g, names, true).value, ignoreSets), false, mode);
   /** 효과 묶음을 반영한 스탯창(소켓 교체까지)과 버프 (자동 찾기가 상한 초과를 잴 때 쓴다) */
   const windowOf = (fx, g) => { const r = settle(fx, setupFor(g), g); return { win: r.real, setup: r.setup }; };
-  return { before, evaluate, valueOf, windowOf, fixedCounted: !!baseAtk, baseTune };
+  /** 무악 세트가 AVATAR_SET_LIMIT 개보다 많을 때 DPS가 가장 높은 조합 (아니면 null) */
+  const bestSets = g => bestAvatarChoice(g, names => afterFor(g, names, true).value, ignoreSets);
+  return { before, evaluate, valueOf, windowOf, plus, bestSets, fixedCounted: !!baseAtk, baseTune };
+}
+
+/**
+ * 무악 세트를 AVATAR_SET_LIMIT 개보다 많이 맞췄을 때 DPS가 가장 높은 세트 조합 (아니면 null).
+ * 스크린샷으로 지금 세팅을 채운 뒤, 게임에서 켜 둔 세트를 모르니 가장 좋은 조합을 켜 둔 것으로 본다.
+ * 소켓 기준과 자유 입력은 빼고 장착 그대로 비교한다.
+ */
+export function bestAvatarSets(ctx, gear) {
+  const g = Object.assign({}, gear, { avatarSets: null });
+  return gearScorer(Object.assign({}, ctx, { sockets: null, extra: null }), g).bestSets(g);
 }
 
 /**
@@ -599,14 +620,14 @@ export function gearScorer(ctx, beforeGear, { ignoreSets = null } = {}) {
  * 반환: { gain, before, after, delta: 보이는 효과 변화, blank: 스탯창이 비어 반영 못 한 효과, win: 바꾼 뒤 스탯창 }
  */
 export function compareGear(ctx, beforeGear, afterGear) {
-  const { before, evaluate, fixedCounted, baseTune } = gearScorer(ctx, beforeGear);
-  const after = evaluate(afterGear, "wide");
+  const { before, evaluate, plus, fixedCounted, baseTune } = gearScorer(ctx, beforeGear);
+  const after = evaluate(afterGear, "wide"), fx = plus(after.fx);   // 보여 줄 때는 자유 입력까지 더한 것
   return {
     gain: after.value - 1,
-    before, after: after.fx,
-    delta: minus(after.fx.visible, before.visible),
-    hidden: { cd: [before.cdMults, after.fx.cdMults], final: [before.finals, after.fx.finals] },
-    ignored: minus(after.fx.ignored, before.ignored),
+    before, after: fx,
+    delta: minus(fx.visible, before.visible),
+    hidden: { cd: [before.cdMults, fx.cdMults], final: [before.finals, fx.finals] },
+    ignored: minus(fx.ignored, before.ignored),
     blank: after.shifted.blank,
     win: after.shifted.win,   // 바꾼 뒤 스탯창 (장비만. 크리·극대 소켓 기준이면 swaps 의 소켓 교체는 따로)
     swaps: after.swaps,

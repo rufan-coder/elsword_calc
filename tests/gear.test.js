@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compareGear, gearEffects, atmaSet, emptyGear, gearScorer } from "../js/calc/gear.js";
+import { compareGear, gearEffects, atmaSet, emptyGear, gearScorer, bestAvatarSets } from "../js/calc/gear.js";
 import { resolve, dpsIndex, baseAttack, maxiMult, maxiFinal } from "../js/calc/stats.js";
 import { applyOption } from "../js/calc/compare.js";
 import { near, PICARO } from "./helpers.js";
@@ -69,6 +69,38 @@ test("세트: 무악 세트는 3개까지만 켜지고, 고른 세트를 따른�
   // 바꾼 쪽은 고르지 않았으면 DPS가 가장 높은 3개를 고른다 -> 직접 고른 어떤 조합보다 낮지 않다
   const auto = compareGear(ctx, gear(), g).gain;
   assert.ok(auto >= compareGear(ctx, gear(), Object.assign({}, g, { avatarSets: chosen })).gain - 1e-12);
+});
+
+test("세트: 무악 세트가 4개면 스크린샷으로 채운 지금 세팅은 DPS가 가장 높은 3개를 켜 둔 것으로 본다", () => {
+  const two = (a, b) => ({ [a[0]]: a[1], [b[0]]: b[1] });
+  const g = gear({ avatar: {
+    ...two(["weapon", "베리타스 페르소나 : 교도의 로자리오"], ["ear", "베리타스 페르소나 : 교도의 증표"]),
+    ...two(["face_top", "팬텀 베일 : 선장의 트리코른"], ["support", "팬텀 베일 : 뱃사람의 나침반"]),
+    ...two(["face_mid", "화랑연가 : 비련의 조협"], ["arm", "화랑연가 : 충의의 완갑"]),
+    ...two(["face_low", "그란디플로라 : 요정의 자취"], ["top", "그란디플로라 : 요정의 날개"]),
+  } });
+  const best = bestAvatarSets(ctx, g);
+  assert.equal(best.length, 3);
+  // 4개 중 3개를 고르는 모든 조합 가운데 DPS가 가장 높다 (같은 지금 세팅에서 켠 세트만 바꿔 비교)
+  const names = gearEffects(g, "마법").sets.filter(s => s.kind === "avatar").map(s => s.name);
+  const value = chosen => compareGear(ctx, g, Object.assign({}, g, { avatarSets: chosen })).gain;
+  for (let skip = 0; skip < names.length; skip++) assert.ok(value(best) >= value(names.filter((_, i) => i !== skip)) - 1e-12, names[skip]);
+  assert.equal(bestAvatarSets(ctx, gear({ avatar: two(["weapon", "베리타스 페르소나 : 교도의 로자리오"], ["ear", "베리타스 페르소나 : 교도의 증표"]) })), null);   // 3개 이하면 고를 것이 없다
+});
+
+test("옵션 변화량 자유 입력: 바꾼 장착에만 더하고, 크리·극대는 소켓처럼 점감 전, 곱연 크뎀·최종 데미지는 배율로 곱한다", () => {
+  const g = gear({ normal: { bottom: "글로잉 플라워" } }), base = resolve(ctx.win, ctx.job, ctx.resist, ctx.setup);
+  const gain = extra => compareGear({ ...ctx, extra }, g, structuredClone(g)).gain;
+  near(gain({}), 0, 12);
+  near(gain({ boss: 0.05 }), dpsIndex(applyOption(base, { boss: 0.05 })) / dpsIndex(base) - 1, 10);
+  near(gain({ crit: -0.06 }), dpsIndex(applyOption(base, { crit_stat: -0.06 })) / dpsIndex(base) - 1, 10);   // 크리 마법석 한 칸 빼기
+  near(gain({ final: 0.1 }), 0.1, 10);
+  near(gain({ cd_mult: 0.05 }), dpsIndex(applyOption(base, { cd_mult: 0.05 })) / dpsIndex(base) - 1, 10);
+  // 장비를 바꿨을 때는 그 변화에 더해진다: 크리 10% 악세를 빼고 자유 입력으로 크리 10%를 다시 넣으면 그대로
+  near(compareGear({ ...ctx, extra: { crit: 0.10 } }, g, gear({ normal: { bottom: "하르코니움 코어 필드" } })).gain, 0, 10);
+  // 고정 공격력·공격력 %는 주 공격 타입(트피는 마법) 것만 센다
+  near(gain({ patk: 100 }), 0, 12);
+  assert.ok(gain({ matk: 100 }) > 0);
 });
 
 test("아트마: 4개 이상이면 위에서 4번째 등급, 레전드리는 유니크로 센다", () => {
